@@ -35,17 +35,29 @@ take_lock() {
   flock -n 9 || die 'another deploy or rollback is running'
 }
 TMP=''
-CANDIDATE_PID=''
+CANDIDATE_UNIT=''
 cleanup() {
-  [ -n "$CANDIDATE_PID" ] && kill "$CANDIDATE_PID" 2>/dev/null
+  [ -n "$CANDIDATE_UNIT" ] && systemctl stop "$CANDIDATE_UNIT" 2>/dev/null
   [ -n "$TMP" ] && rm -rf -- "$TMP"
   return 0
 }
 trap cleanup EXIT
 
 cd /
-# setpriv execs in place (no forking wrapper), so killing the returned PID stops node itself.
+# Trusted system tools (sqlite3, sha256sum) run as the app user directly.
 as_app() { setpriv --reuid="$RUN_USER" --regid="$RUN_USER" --init-groups --inh-caps=-all env -i PATH=/usr/bin:/bin HOME=/nonexistent "$@"; }
+# Code that comes from a release (the candidate server, its backup tool) is
+# untrusted until it is live: it runs in a transient systemd unit with the same
+# sandbox as the service, so it cannot see public_html, mail or other homes.
+SANDBOX=(
+  -p User="$RUN_USER" -p Group="$RUN_USER" -p UMask=0077 -p NoNewPrivileges=yes
+  -p PrivateTmp=yes -p PrivateDevices=yes -p ProtectSystem=strict -p ProtectHome=tmpfs
+  -p BindReadOnlyPaths="$APP" -p "BindPaths=$APP/shared/data $APP/shared/backups"
+  -p CapabilityBoundingSet= -p RestrictAddressFamilies="AF_INET AF_INET6 AF_UNIX AF_NETLINK"
+  -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectControlGroups=yes
+  -p RestrictSUIDSGID=yes -p LockPersonality=yes -p MemoryMax=768M -p TasksMax=64
+  -p WorkingDirectory=/ -p Environment=HOME=/nonexistent
+)
 link_target() { if [ -L "$1" ]; then readlink -f "$1"; fi; }
 env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
 app_env() { grep -E '^[A-Z_][A-Z0-9_]*=' "$ENV_FILE"; }
@@ -94,7 +106,9 @@ backup_db() { # backup_db <label> <release-dir>
   [ -n "$db" ] || die "NUXT_ADMIN_DB_PATH missing from $ENV_FILE"
   if [ ! -f "$db" ]; then log "no database yet at $db; nothing to back up"; return 0; fi
   dest=$APP/shared/backups/$1.sqlite
-  as_app env NUXT_ADMIN_DB_PATH="$db" "$NODE" "$2/tools/scripts/admin-backup.mjs" "$dest" >/dev/null
+  systemd-run --quiet --wait --collect --pipe --unit="binzomah-predeploy-backup-$$" "${SANDBOX[@]}" \
+    --setenv=NUXT_ADMIN_DB_PATH="$db" "$NODE" "$2/tools/scripts/admin-backup.mjs" "$dest" >/dev/null 9>&- \
+    || die "pre-deploy backup failed: $dest"
   # Make the copy a single self-contained file (no -wal/-shm companions).
   as_app sqlite3 "$dest" 'PRAGMA journal_mode=DELETE;' >/dev/null
   [ "$(as_app sqlite3 -readonly "$dest" 'PRAGMA integrity_check;')" = ok ] || die "backup failed integrity check: $dest"
@@ -115,20 +129,18 @@ restart_and_check() {
 }
 
 candidate_check() { # run the unpacked release on a spare loopback port before it goes live
-  local dir=$1 ok=0
-  local -a vars
-  mapfile -t vars < <(app_env)
-  # A simple command (not a shell function) in the background: setpriv and
-  # env exec in place, so $! is node's own PID. The lock fd 9 is not inherited.
-  setpriv --reuid="$RUN_USER" --regid="$RUN_USER" --init-groups --inh-caps=-all \
-    env -i PATH=/usr/bin:/bin HOME=/nonexistent "${vars[@]}" NITRO_HOST=127.0.0.1 NITRO_PORT=$CANDIDATE_PORT \
-    "$NODE" "$dir/.output/server/index.mjs" >"$WORK/candidate.log" 2>&1 9>&- &
-  CANDIDATE_PID=$!
+  local dir=$1 ok=0 v
+  local -a setenv=()
+  while IFS= read -r v; do setenv+=(--setenv="$v"); done < <(app_env)
+  CANDIDATE_UNIT=binzomah-candidate-$$
+  systemd-run --quiet --collect --unit="$CANDIDATE_UNIT" "${SANDBOX[@]}" "${setenv[@]}" \
+    --setenv=NITRO_HOST=127.0.0.1 --setenv=NITRO_PORT=$CANDIDATE_PORT --setenv=NODE_OPTIONS=--max-old-space-size=384 \
+    "$NODE" "$dir/.output/server/index.mjs" 9>&- || return 1
   if wait_up "http://127.0.0.1:$CANDIDATE_PORT/en" && probe "http://127.0.0.1:$CANDIDATE_PORT" "$PUBLIC_PATHS /en/admin/login"; then ok=1; fi
-  kill "$CANDIDATE_PID" 2>/dev/null || true
-  wait "$CANDIDATE_PID" 2>/dev/null || true
-  CANDIDATE_PID=''
-  [ "$ok" = 1 ] || { tail -n 40 "$WORK/candidate.log" >&2; return 1; }
+  [ "$ok" = 1 ] || journalctl -u "$CANDIDATE_UNIT" -n 40 --no-pager -o cat >&2
+  systemctl stop "$CANDIDATE_UNIT" 2>/dev/null || true
+  CANDIDATE_UNIT=''
+  [ "$ok" = 1 ]
 }
 
 prune() {
