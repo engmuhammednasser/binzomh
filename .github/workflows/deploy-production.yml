@@ -1,0 +1,88 @@
+name: Deploy production (binzomahcosmetics.com)
+
+# Manual and approval-gated: run on a tag or commit, then a reviewer of the
+# `production` environment approves. Builds in AlmaLinux 9 with Node 24 so
+# native packages match the server, then hands the release to the server's
+# restricted deploy gate (forced command; no shell, no general sudo).
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: deploy or rollback
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: inputs.action == 'deploy'
+    runs-on: ubuntu-latest
+    container: almalinux:9
+    steps:
+      - name: Install Node.js 24 (AppStream, same stream as the server)
+        run: |
+          dnf -y -q module enable nodejs:24
+          dnf -y -q install nodejs npm git tar gzip findutils
+      - uses: actions/checkout@v4
+      - name: Build and test release
+        run: bash deploy/build/build-release.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/release" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          retention-days: 30
+
+  deploy:
+    needs: build
+    if: inputs.action == 'deploy'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://binzomahcosmetics.com
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: Verify checksum
+        run: cd release && sha256sum -c ./*.sha256
+      - name: Configure SSH (pinned host key, deploy-only key)
+        env:
+          DEPLOY_KEY: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy (backup, candidate check, atomic switch, smoke test, auto-rollback)
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            binzdeploy@${{ vars.PRODUCTION_HOST }} deploy < release/binzomah-${GITHUB_SHA}.tar.gz
+      - name: Status
+        if: always()
+        run: ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes binzdeploy@${{ vars.PRODUCTION_HOST }} status
+
+  rollback:
+    if: inputs.action == 'rollback'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://binzomahcosmetics.com
+    steps:
+      - name: Configure SSH
+        env:
+          DEPLOY_KEY: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Roll back to the previous release
+        run: ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes binzdeploy@${{ vars.PRODUCTION_HOST }} rollback

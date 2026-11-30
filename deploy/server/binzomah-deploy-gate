@@ -1,0 +1,10 @@
+#!/bin/bash
+# Forced command for the binzdeploy SSH key (authorized_keys "command=").
+# Maps the requested verb to one fixed sudo command line; nothing else runs.
+set -euo pipefail
+case "${SSH_ORIGINAL_COMMAND:-}" in
+  deploy) exec sudo -n /usr/local/sbin/binzomah-deploy deploy ;;
+  rollback) exec sudo -n /usr/local/sbin/binzomah-deploy rollback ;;
+  status) exec sudo -n /usr/local/sbin/binzomah-deploy status ;;
+  *) echo 'allowed commands: deploy (release on stdin) | rollback | status' >&2; exit 2 ;;
+esac

@@ -1,0 +1,10 @@
+#!/bin/bash
+# OnFailure notifier: mails root (forwarded to the WHM contact address) with the unit's recent log.
+set -uo pipefail
+unit=${1:?unit name}
+{
+  printf 'To: root\nSubject: [%s] %s failed\n\n' "$(hostname -f)" "$unit"
+  systemctl status --no-pager -n 0 "$unit" 2>&1
+  echo
+  journalctl -u "$unit" -n 40 --no-pager 2>&1
+} | /usr/sbin/sendmail -t

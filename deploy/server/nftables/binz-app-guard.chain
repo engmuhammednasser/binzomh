@@ -1,0 +1,9 @@
+    # Binzomah corporate site: only Apache (nobody, uid 65534) and root may
+    # open the Nitro backend on loopback. Other local accounts (e.g. future
+    # WooCommerce PHP-FPM users) are refused so they cannot bypass ModSecurity
+    # or forge X-Forwarded-For. 3101 is the deploy-time candidate port.
+    chain app_backend {
+        type filter hook output priority 10; policy accept;
+        oifname "lo" tcp dport { 3100, 3101 } meta skuid { 0, 65534 } accept
+        oifname "lo" tcp dport { 3100, 3101 } counter reject with tcp reset
+    }

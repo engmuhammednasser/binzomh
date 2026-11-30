@@ -1,0 +1,3 @@
+# /etc/sudoers.d/binzdeploy  (install with: visudo -cf <file> first)
+Defaults:binzdeploy !requiretty, env_reset
+binzdeploy ALL=(root) NOPASSWD: /usr/local/sbin/binzomah-deploy deploy, /usr/local/sbin/binzomah-deploy rollback, /usr/local/sbin/binzomah-deploy status
