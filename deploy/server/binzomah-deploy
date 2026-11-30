@@ -27,12 +27,23 @@ log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >&2; logger -t binzomah-deplo
 die() { log "ERROR: $*"; exit 1; }
 
 install -d -m 0700 -o root -g root "$WORK"
-exec 9>"$WORK/lock"
-flock -n 9 || die 'another deploy or rollback is running'
+take_lock() {
+  exec 9>"$WORK/lock"
+  flock -n 9 || die 'another deploy or rollback is running'
+}
+TMP=''
+CANDIDATE_PID=''
+cleanup() {
+  [ -n "$CANDIDATE_PID" ] && kill "$CANDIDATE_PID" 2>/dev/null
+  [ -n "$TMP" ] && rm -rf -- "$TMP"
+  return 0
+}
+trap cleanup EXIT
 
 cd /
 # setpriv execs in place (no forking wrapper), so killing the returned PID stops node itself.
 as_app() { setpriv --reuid="$RUN_USER" --regid="$RUN_USER" --init-groups --inh-caps=-all env -i PATH=/usr/bin:/bin HOME=/nonexistent "$@"; }
+link_target() { if [ -L "$1" ]; then readlink -f "$1"; fi; }
 env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
 app_env() { grep -E '^[A-Z_][A-Z0-9_]*=' "$ENV_FILE"; }
 
@@ -46,7 +57,7 @@ probe() { # probe <base-url> [extra curl args]; every public entry point must an
 wait_up() {
   local i
   for i in $(seq 1 60); do
-    curl -fsS --max-time 2 -o /dev/null "$1" && return 0
+    curl -fs --max-time 2 -o /dev/null "$1" && return 0
     sleep 0.5
   done
   return 1
@@ -66,6 +77,8 @@ backup_db() { # backup_db <label> <release-dir>
   if [ ! -f "$db" ]; then log "no database yet at $db; nothing to back up"; return 0; fi
   dest=$APP/shared/backups/$1.sqlite
   as_app env NUXT_ADMIN_DB_PATH="$db" "$NODE" "$2/tools/scripts/admin-backup.mjs" "$dest" >/dev/null
+  # Make the copy a single self-contained file (no -wal/-shm companions).
+  as_app sqlite3 "$dest" 'PRAGMA journal_mode=DELETE;' >/dev/null
   [ "$(as_app sqlite3 -readonly "$dest" 'PRAGMA integrity_check;')" = ok ] || die "backup failed integrity check: $dest"
   as_app sh -c 'cd "$1" && sha256sum "$2" > "$2.sha256"' _ "$(dirname "$dest")" "$(basename "$dest")"
   log "database backup written: $dest"
@@ -77,27 +90,33 @@ switch_to() { # atomic symlink swap
 }
 
 restart_and_check() {
+  # Planned restarts must not count towards the crash-loop StartLimitBurst.
+  systemctl reset-failed "$SERVICE" 2>/dev/null || true
   systemctl restart "$SERVICE"
   probe_live
 }
 
 candidate_check() { # run the unpacked release on a spare loopback port before it goes live
-  local dir=$1 pid ok=0
+  local dir=$1 ok=0
   local -a vars
   mapfile -t vars < <(app_env)
-  as_app "${vars[@]}" NITRO_HOST=127.0.0.1 NITRO_PORT=$CANDIDATE_PORT \
-    "$NODE" "$dir/.output/server/index.mjs" >"$WORK/candidate.log" 2>&1 &
-  pid=$!
+  # A simple command (not a shell function) in the background: setpriv and
+  # env exec in place, so $! is node's own PID. The lock fd 9 is not inherited.
+  setpriv --reuid="$RUN_USER" --regid="$RUN_USER" --init-groups --inh-caps=-all \
+    env -i PATH=/usr/bin:/bin HOME=/nonexistent "${vars[@]}" NITRO_HOST=127.0.0.1 NITRO_PORT=$CANDIDATE_PORT \
+    "$NODE" "$dir/.output/server/index.mjs" >"$WORK/candidate.log" 2>&1 9>&- &
+  CANDIDATE_PID=$!
   if wait_up "http://127.0.0.1:$CANDIDATE_PORT/en" && probe "http://127.0.0.1:$CANDIDATE_PORT"; then ok=1; fi
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
+  kill "$CANDIDATE_PID" 2>/dev/null || true
+  wait "$CANDIDATE_PID" 2>/dev/null || true
+  CANDIDATE_PID=''
   [ "$ok" = 1 ] || { tail -n 40 "$WORK/candidate.log" >&2; return 1; }
 }
 
 prune() {
   local current previous dir
-  current=$(readlink -f "$APP/current" || true)
-  previous=$(readlink -f "$APP/.previous" 2>/dev/null || true)
+  current=$(link_target "$APP/current")
+  previous=$(link_target "$APP/.previous")
   ls -1dt "$APP"/releases/*/ 2>/dev/null | sed 's:/$::' | tail -n +$((KEEP + 1)) | while read -r dir; do
     [ "$dir" = "$current" ] || [ "$dir" = "$previous" ] || { rm -rf --one-file-system -- "$dir"; log "pruned $dir"; }
   done
@@ -105,8 +124,8 @@ prune() {
 
 deploy() {
   local tmp archive bytes commit name dir previous
-  tmp=$(mktemp -d "$WORK/incoming.XXXXXX")
-  trap 'rm -rf -- "$tmp"' EXIT
+  TMP=$(mktemp -d "$WORK/incoming.XXXXXX")
+  tmp=$TMP
   archive=$tmp/release.tar.gz
   head -c $((MAX_BYTES + 1)) > "$archive"
   bytes=$(stat -c %s "$archive")
@@ -137,7 +156,7 @@ deploy() {
   candidate_check "$dir" || { rm -rf -- "$dir"; die "candidate $name failed its checks; live release unchanged"; }
   log "candidate $name passed"
 
-  previous=$(readlink -f "$APP/current" 2>/dev/null || true)
+  previous=$(link_target "$APP/current")
   switch_to "$dir"
   if restart_and_check; then
     [ -n "$previous" ] && [ "$previous" != "$dir" ] && ln -sfn "$previous" "$APP/.previous"
@@ -156,8 +175,8 @@ deploy() {
 
 rollback() {
   local current previous
-  current=$(readlink -f "$APP/current" || true)
-  previous=$(readlink -f "$APP/.previous" 2>/dev/null || true)
+  current=$(link_target "$APP/current")
+  previous=$(link_target "$APP/.previous")
   [ -n "$previous" ] && [ -d "$previous" ] && [ "$previous" != "$current" ] || die 'no previous release to roll back to'
   switch_to "$previous"
   if restart_and_check; then
@@ -171,16 +190,17 @@ rollback() {
 }
 
 status() {
-  echo "current:  $(basename "$(readlink -f "$APP/current" 2>/dev/null || echo none)")"
-  echo "previous: $(basename "$(readlink -f "$APP/.previous" 2>/dev/null || echo none)")"
+  c=$(link_target "$APP/current"); p=$(link_target "$APP/.previous")
+  echo "current:  $(basename "${c:-none}")"
+  echo "previous: $(basename "${p:-none}")"
   echo "service:  $(systemctl is-active "$SERVICE" || true)"
   echo "releases:"
   ls -1t "$APP/releases" 2>/dev/null | sed 's/^/  /'
 }
 
 case "${1:-}" in
-  deploy) deploy ;;
-  rollback) rollback ;;
+  deploy) take_lock; deploy ;;
+  rollback) take_lock; rollback ;;
   status) status ;;
   *) echo 'usage: binzomah-deploy deploy|rollback|status' >&2; exit 2 ;;
 esac

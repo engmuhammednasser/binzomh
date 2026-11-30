@@ -18,13 +18,18 @@ kind=daily
 [ "$(date -u +%u)" = 7 ] && kind=weekly
 out=$DEST/$kind-$stamp.sqlite
 NUXT_ADMIN_DB_PATH=$DB /usr/bin/node "$APP/current/tools/scripts/admin-backup.mjs" "$out" >/dev/null
+# Make the copy a single self-contained file (no -wal/-shm companions).
+sqlite3 "$out" 'PRAGMA journal_mode=DELETE;' >/dev/null
 result=$(sqlite3 -readonly "$out" 'PRAGMA integrity_check;')
 [ "$result" = ok ] || { echo "integrity check failed for $out: $result" >&2; exit 1; }
 (cd "$DEST" && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
 echo "backup ok: $out ($(stat -c %s "$out") bytes)"
 
 # Retention: 14 daily, 8 weekly, 10 pre-deploy.
-prune() { ls -1t "$DEST"/"$1"-*.sqlite 2>/dev/null | tail -n +$(($2 + 1)) | while read -r f; do rm -f -- "$f" "$f.sha256"; done; }
+prune() { # prune <prefix> <keep>; newest first, tolerant of no matches
+  find "$DEST" -maxdepth 1 -type f -name "$1-*.sqlite" -printf '%T@ %p\n' | sort -rn | tail -n +$(($2 + 1)) | cut -d' ' -f2- |
+    while read -r f; do rm -f -- "$f" "$f.sha256"; done
+}
 prune daily 14
 prune weekly 8
 prune pre-deploy 10
