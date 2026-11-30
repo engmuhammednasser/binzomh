@@ -55,12 +55,41 @@ the live database.
 
 ## Verified results (2026-11-30)
 
-- Timer `binzomah-db-backup.timer` enabled (02:30 UTC ± 15 min, persistent).
+- Timer `binzomah-db-backup.timer` enabled **and started** (it was only enabled at first); next run 2026-12-01 02:3x UTC.
+- Retention test: 16 dated dummy files plus the real copies → exactly the 14 newest daily copies kept; dummies removed afterwards.
+- All 9 backup files: `integrity_check` ok and sha256 sidecars verify. Three sidecars written before the single-file conversion were stale and were regenerated after a passing integrity check.
+- Permissions: directory `binzomah` 0700, files 0600. Disk: 8% of 199 GB used; backups 1.6 MB.
 - A manual run gave success: integrity ok, sha256 sidecar, storage and disk
   usage reported.
-- A failure triggered `binzomah-alert@` → mail to root via exim.
+- **Corrected:** the first alerts went to `root` and bounced. Alerts now go to the WHM contact address; a test alert was accepted by the GoDaddy relay (`250 2.0.0 mail accepted for delivery`, 15:49 UTC). Arrival in the inbox still needs your confirmation.
 - Pre-deploy backups were written by every deploy.
 - Restore test: the latest daily copy, in a fresh directory, on a separate
   port: integrity ok, 7 tables, `/api/content` hash identical to live.
 - Not done: the off-site copy (owner to choose a destination), and an
   end-to-end GoDaddy snapshot restore.
+
+## Encrypted off-site copy (prepared, not enabled)
+
+`/usr/local/sbin/binzomah-offsite-backup` (in Git: `deploy/server/binzomah-offsite-backup`).
+
+- Encrypts the newest local copy to an **OpenPGP public key** whose
+  private key stays offline with you. The server and the storage provider
+  cannot decrypt.
+- Uploads with `curl --aws-sigv4` (curl 7.76.1 on the server; any
+  S3-compatible provider) and verifies the result with a signed HEAD.
+  Credentials are read from `/etc/binzomah/offsite.conf` (root 0600) and
+  passed on stdin, never as arguments.
+- `selftest` (encrypt and decrypt with a throwaway key, no network): **ok**
+  on 2026-11-30. `upload` without config: refused (exit 1).
+- Not enabled: no provider chosen, no account created, no data sent.
+
+To enable it after approval:
+1. Choose a provider/region. Create a bucket with versioning or object
+   lock, and an access key limited to PutObject on one prefix.
+2. Generate an OpenPGP key pair offline. Put only the public key on the
+   server as `/etc/binzomah/offsite-recipient.asc`.
+3. Write `/etc/binzomah/offsite.conf` (root 0600) with the keys listed in
+   the script header.
+4. Run `sudo /usr/local/sbin/binzomah-offsite-backup upload`, download
+   the object, and decrypt it offline to prove recovery.
+5. Then add a timer (for example daily at 03:15) with `OnFailure=binzomah-alert@%n.service`.

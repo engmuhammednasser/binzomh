@@ -31,3 +31,25 @@
   `20261130T150604Z-0673a68cb24c` (live on loopback).
 - Not changed: Apache config, `public_html`, PHP, MariaDB, Redis, SSH,
   DNS, certificates, ModSecurity.
+
+## 2026-11-30: hardening and pre-production validation
+
+Server (backups of replaced files in /root/binzomah-config-backups/):
+- Apache: userdata includes for binzomahcosmetics.com (ssl `binzomah-proxy.conf`,
+  std `binzomah-https.conf`) in **preview mode**; `/etc/binzomah/apache/`
+  (mode file with preview token, empty `htpasswd-admin`/`htpasswd-preview`);
+  rebuildhttpdconf, httpd -t, graceful. Coming Soon stays public.
+- ModSecurity: two location-scoped exclusions (911100; 920420 + body
+  inspection off on /api/admin/media). Engine and CRS unchanged.
+- binzomah-deploy: hardened artifact validation; Apache-path smoke test;
+  sandboxed candidate and backup.
+- binzomah-alert: recipient = WHM contact address.
+- Backup timer started. Stale checksum sidecars regenerated.
+- Installed `/usr/local/sbin/binzomah-offsite-backup` (not scheduled).
+- Removed three frozen exim bounces caused by the first test alerts.
+- Releases deployed: `20261130T161026Z-69c4146dbaa6`, `20261130T161625Z-69c4146dbaa6` (live).
+- Not changed: public_html, PHP, MariaDB, Redis, SSH, DNS, certificates,
+  WP Toolkit sudoers file, kernel settings.
+
+Repository: workflow pinned and restricted; docs MFA-PLAN, GITHUB-SETUP,
+READINESS added; tests under `deploy/server/tests/`.

@@ -17,12 +17,15 @@ before an agent connects.
 | Listening | Public: SSH, HTTP(S), cPanel/WHM/webmail/DAV, mail, DNS, `nydus-ex-api` 2224. Loopback: MariaDB 3306, cPHulk, spamd, PowerDNS control, and the app on 127.0.0.1:3100 |
 | SSH | Key only, `PermitRootLogin no`, no AllowUsers restriction |
 | TLS | Let's Encrypt `CN=binzomahcosmetics.com` (SAN apex + www), valid to 2027-02-28; the HTTPS vhost is bound to the public IP |
-| Apache vhost | `binzomahcosmetics.com` with aliases www, mail, cpanel, webmail, webdisk, cpcalendars, cpcontacts, autoconfig, autodiscover; `SuexecUserGroup binzomah`; userdata Include lines are present but commented (no includes exist yet) |
+| Apache vhost | `binzomahcosmetics.com` with aliases www, mail, cpanel, webmail, webdisk, cpcalendars, cpcontacts, autoconfig, autodiscover; `SuexecUserGroup binzomah`; since 2026-11-30 15:52 UTC the userdata includes are active (ssl `binzomah-proxy.conf`, std `binzomah-https.conf`) in preview mode |
 | ModSecurity | Engine On; OWASP CRS 3 (cPanel vendor), `SecRequestBodyLimitAction ProcessPartial`; CRS tx limits: `arg_length=400`, `max_num_args=255`, `max_file_size=1 MiB` |
 | Account `binzomah` | uid 1001, shell `noshell`, quota 10 GiB (400 KB used), DocumentRoot `public_html` (`.htaccess` with cPanel PHP handler, `index.html` Coming Soon, `.user.ini`, `.well-known`), mail routing **remote** (`/etc/remotedomains`), no databases, default FTP and system mailbox only |
 | Package | Was unlimited FTP/POP/SQL/lists and 4 Passenger apps → **now 0** (P01-04) |
 | WHM 2FA | Policy enabled; root enrolled; cPanel user `binzomah` **not** enrolled |
 | WHM backups | `backupenable=0` (disabled), as stated in the brief |
+| Mail for `root` | Not deliverable locally on cPanel ("root cannot accept local mail deliveries"); system alerts must use the contact address |
+| Kernel | 5.14.0-741.27.1.el9_9; `fs.protected_*`=1, `unprivileged_bpf_disabled`=2, `ptrace_scope`=0, `dmesg_restrict`=0, `/proc` without hidepid; no CageFS |
+| PHP handler | ea-php82/83 via CGI (suEXEC, per-account uid); no PHP-FPM pools yet |
 | FileProtect / SymlinkProtect | FileProtect on; `SymlinkProtect On` |
 | Apache include `cloudflare.conf` | Generated 2026-11-30 13:33 (CF ranges for `RemoteIPHeader`); inert because `mod_remoteip` is not loaded. DNS is not behind Cloudflare |
 

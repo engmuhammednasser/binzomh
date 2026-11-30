@@ -1,0 +1,47 @@
+# Production readiness report
+
+Date: 2026-11-30 16:30 UTC. Branch `deploy/production-cms` (not pushed).
+Live release `20261130T161625Z-69c4146dbaa6`; Apache in **preview** mode;
+Coming Soon still public.
+
+## Verdicts
+
+| Readiness | Verdict | Basis |
+|---|---|---|
+| **Internal deployment** | **Ready** | Service, deploy/rollback, sandboxed candidates, backups and restore drill verified; 116/116 end-to-end checks through the real TLS/Apache/WAF path |
+| **Security** | **Ready for the restricted preview; conditionally ready for launch** | No open Critical or High. Open Medium items: no native MFA (mitigated by Basic Auth, which is not MFA), cPanel-user 2FA not enrolled, and no off-site backups or recovery console (see below) |
+| **Public launch** | **Not approved** | Needs business approval of content (`docs/unresolved-content-approvals.md`), owner account and Basic Auth users created, then `apache-site.sh live` |
+| **Operational** | **Partially ready** | Local backups, alerts, runbook and rollback are done. Confirmation that alerts reach the inbox, off-site backups, GitHub environment setup and recovery-console access are still open |
+
+## Outstanding items
+
+| # | Class | Item | Implemented | Reviewed | Verified | Owner |
+|---|---|---|---|---|---|---|
+| 1 | Critical | — none open | | | | |
+| 2 | High | — none open | | | | |
+| 3 | Medium | Native TOTP MFA for the CMS (Basic Auth is a temporary second password, not MFA) | ⬜ plan only (`MFA-PLAN.md`) | ✅ | ⬜ | Dev (approval to build) |
+| 4 | Medium | Off-site encrypted backups | ✅ script + selftest | ✅ | ⬜ (no provider) | You: provider, bucket, PGP key |
+| 5 | Medium | WHM/cPanel 2FA for cPanel user `binzomah` (root is enrolled) | ⬜ | ✅ | ⬜ | You |
+| 6 | Medium | GoDaddy recovery console access + one server-level restore test | ⬜ | ✅ | ⬜ | You / GoDaddy |
+| 7 | Low | `/etc/sudoers.d/48-wp-toolkit` 0644 (cause: WP Toolkit RPM `%post`) | ⬜ | ✅ cause known | ⬜ | You: approve `chmod 0440` (re-apply after updates) |
+| 8 | Low | Kernel isolation: `ptrace_scope=1`, `dmesg_restrict=1`, hidepid review; no CageFS | ⬜ | ✅ | ⬜ | You: approve host change |
+| 9 | Low | Monitoring check that the `app_backend` nftables chain exists | ⬜ | ✅ | ⬜ | Dev (small) |
+| 10 | Low | Basic Auth has no brute-force throttle of its own | ⬜ | ✅ | ⬜ | Accept until MFA ships; long random passwords |
+| 11 | Low | Pin actions in the existing `deploy-pages.yml` | ⬜ | ✅ | ⬜ | Dev (small) |
+| 12 | Operational | Confirm the test alert arrived in the contact inbox (subject `[server01…] manual-delivery-test failed`, 15:45 UTC; relay accepted 15:49) | ✅ | ✅ | ⬜ | You |
+| 13 | Operational | GitHub `production` environment, secrets, variable, settings (`GITHUB-SETUP.md`) | ✅ workflow | ✅ | ⬜ | You |
+| 14 | Operational | Store/delete the local CI private key after adding the secret | — | — | ⬜ | You |
+| 15 | Operational | Investigate SMTP AUTH guessing from 20.91.241.65 (cPHulk) | ⬜ | ✅ observed | ⬜ | You |
+| 16 | Business approval | Content approval and public cut-over | ✅ procedure | ✅ | ⬜ | You |
+| 17 | Business approval | Push branch, PR, merge (`deploy/production-cms`) | — | — | ⬜ | You |
+| 18 | Business approval | `info@binzomah.net` in content vs the new domain | — | — | ⬜ | You (unchanged) |
+
+## Closed in this phase (all three gates passed)
+
+Restricted preview through the real stack · Basic Auth on all CMS routes ·
+error documents keep 401/403 · narrow WAF exclusions for observed blocks ·
+deploy artifact hardening (20/20) · sandboxed candidate and backup ·
+Apache-path smoke test in deploys · alert recipient fix · backup timer
+started · retention, integrity and permissions verified · owner-account
+command tested · backend isolation review · deploy privilege audit · CI
+pinning and least privilege · performance through Apache.

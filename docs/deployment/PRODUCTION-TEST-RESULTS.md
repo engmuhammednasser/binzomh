@@ -1,77 +1,88 @@
 # Production test results
 
-## 1. Pre-deployment (local, 2026-11-30)
+All runs on 2026-11-30. "Corrected" marks earlier claims that turned out to
+be wrong.
 
-| Check | Expected | Actual |
-|---|---|---|
-| Audit, lint, typecheck | clean | pass (1 allowlisted build-time advisory, SEC-07) |
-| `npm test` / `test:admin` | all pass | 35/35, 13/13 |
-| `test:browser` / `test:admin:browser` | all pass | 25 pass + 5 skipped by design / 24/24 |
-| Same suite in `almalinux:9`, Node 24.22.1 | all pass | 35/35, 13/13 |
+## 1. Pre-deployment builds
 
-## 2. On the server, loopback (2026-11-30, release `0673a68`)
-
-The public domain was not switched yet, so these run against `127.0.0.1:3100`
-(live service) or `:3101` (disposable database). All of them passed unless
-marked.
-
-### Deployment and operations
-| Test | Expected | Actual |
-|---|---|---|
-| First deploy (root via sudo) | live, probes 200 | ✅ |
-| Deploy through CI key → forced command → sudo | live, pre-deploy backup | ✅ |
-| Gate given `id; sudo -l` | refused | ✅ "allowed commands: …", exit 2 |
-| Broken release (server exits) | refused, live unchanged | ✅ candidate failed, release removed, live untouched |
-| Rollback ×2 through the gate | swaps current/previous, probes 200 | ✅ |
-| SIGKILL of the main process | systemd restarts it | ✅ restarted, 200 |
-| Planned restarts > StartLimitBurst | must not block deploys | ❌ initially (`start-limit-hit`) → fixed with `reset-failed` before planned restarts |
-| Runtime identity | binzomah, no caps | ✅ CapEff/CapBnd 0, NoNewPrivs 1, seccomp 2 |
-| Sandbox | release read-only, data writable, other homes hidden | ✅ |
-| `systemd-analyze security` | low exposure | ✅ 1.4 OK |
-| Listening socket | 127.0.0.1:3100 only | ✅ |
-
-### Security
-| Test | Expected | Actual |
-|---|---|---|
-| Backend from root / nobody (Apache) | allowed | ✅ 200 / 200 |
-| Backend from binzomah / binzops | refused | ✅ connection reset |
-| Anonymous `/api/admin/*`, `/en/admin` | 401 / 302 | ✅ |
-| Login with a foreign Origin | 403 | ✅ |
-| Wrong password vs unknown user | same 401 message | ✅ |
-| Session cookie | Secure, HttpOnly, SameSite=Strict | ✅ |
-| PUT with a wrong CSRF token / look-alike Origin | 403 | ✅ |
-| Draft private until publish; publish updates `/api/content` and SSR | yes | ✅ |
-| SVG with onload, shell script as image | 422 | ✅ |
-| Unpublished upload fetched anonymously | 401 | ✅ |
-| Logout | session revoked server-side | ✅ |
-| Throttle with rotating forged left-hand XFF | locked; other client unaffected | ✅ 429 for the attacker, 200 for another client |
-| Security headers | nosniff, DENY, referrer, permissions, CSP | ✅ |
-| Admin pages | `private, no-store`, `noindex` | ✅ |
-
-### Backups
-| Test | Expected | Actual |
-|---|---|---|
-| Timer-driven backup service | success, integrity ok, sha256 | ✅ (after fixing pruning under pipefail) |
-| Failure alert | mail sent | ✅ 3 alert mails queued by exim during testing |
-| Restore into a separate DB and port | same published content | ✅ hash match, 7 tables, `/en` 200 |
-| Content persists across restart | yes | ✅ |
-
-### Performance (loopback, single service, CPUQuota 150%)
-| Metric | Result |
+| Check | Result |
 |---|---|
-| Idle memory | 31 MiB (58 MiB just after start) |
-| `/en`, `/ar`, `/en/brands`, `/ar/network` | p50 14–22 ms, p95 19–29 ms; 83–110 KB HTML |
-| `/api/content`, `/sitemap.xml` | p50 3 ms, 1 ms |
-| 400 × `/en` at 10 concurrent | 400/400 200, 62 req/s, p95 202 ms, 8.6 s CPU; peak memory 108 MiB |
-| 24 MP JPEG upload (2.7 MB) | 648 ms; process peak RSS 164 MiB (limit 768 MiB) |
-| Cold start to first 200 | ~1 s (deploy logs) |
-| Host during load | load avg 0.29; 5.9 GiB available |
+| Local (Windows): audit, lint, typecheck, `npm test`, `test:admin`, browser suites | pass; 35/35, 13/13, 25+5 skipped by design, 24/24 |
+| `almalinux@sha256:02df0571…` + Node 24.22.1 (release `69c4146`) | audit clean (1 build-time allowlist), 35/35, 13/13 |
 
-## 3. Through Apache / TLS / ModSecurity
+## 2. Server, loopback (see the previous revision of this file for detail)
 
-Not run: the cut-over has not been approved yet. Planned: HTTP→HTTPS and
-www→apex redirects, certificate names, HSTS, duplicate-header check,
-brotli/gzip, `/.well-known` still served from `public_html`, CMS save
-(1 MiB JSON) and 10 MiB upload through ModSecurity, forged
-XFF/Host through the proxy, and probes for `.env`, `.sqlite`, backups and
-port 3100 from outside.
+Deploy through the CI gate, refusal of a broken candidate, rollbacks,
+SIGKILL recovery, hardening (`systemd-analyze security` 1.4), backend
+isolation, CMS functional checks against a disposable DB, restore into a
+separate DB, and loopback performance: all passed.
+
+**Corrected:** the earlier report said "3 alert mails queued by exim". All
+three **bounced** ("root cannot accept local mail deliveries"), so alerts
+were never received. Fixed (SEC-09). It also said the backup timer was
+enabled; it was enabled but **not started** (no next run). Fixed (SEC-10).
+
+## 3. Full request path through the restricted preview
+
+`deploy/server/tests/apache-integration.sh` (TLS → Apache 2.4.71 →
+ModSecurity/CRS 3 → Basic Auth → Nitro → SQLite). The production DB was
+backed up first and restored afterwards (restore drill). Final run:
+**116 passed, 0 failed**.
+
+| Group | Checks |
+|---|---|
+| Public visitors | Coming Soon unchanged (same SHA-256 before/after); `/en` and `/api/content` not proxied (404); HTTP→HTTPS 301 keeping path and query; www→apex 301; `/.well-known/` neither redirected nor proxied; forged preview cookie ignored |
+| Preview gate | 401 without, with wrong, or with CMS-gate credentials; correct credentials → 302 to `/en` with a `binz_preview` cookie that is Secure, HttpOnly, SameSite=Lax |
+| TLS / protocol | Certificate verifies against the system CAs (`ssl_verify_result=0`); HTTP/2 negotiated |
+| Headers | HSTS, CSP, nosniff, X-Frame-Options, Referrer-Policy and Permissions-Policy each present exactly once; CSP has `frame-ancestors 'none'` and hashed scripts |
+| Caching / compression | `/_nuxt/*` `public, max-age=31536000, immutable`; HTML served with brotli; admin pages `private, no-store` |
+| Pages | All 12 EN/AR pages, sitemap, robots and `/api/content` 200; Arabic RTL |
+| Host / forwarding | Sitemap and canonical use only `https://binzomahcosmetics.com`, even with a forged `X-Forwarded-Host`; an unknown `Host` header is not proxied |
+| Basic Auth coverage | 28 admin requests → 401 (every API method, both locales, `/admin`, upper case, `//`, `%65n`, `..`, `?preview=1`); realm "Binzomah CMS"; preview credentials do not open the CMS; public routes need no credentials |
+| CMS via Apache | Session login (foreign Origin 403), cookie Secure/HttpOnly/SameSite=Strict, PUT without CSRF 403, save 43 KB draft, draft private, publish → EN and AR text live in SSR, upload 2.7 MB and 10.2 MB JPEG (`image/jpeg`), SVG 422, unpublished image 401 for visitors, assign/publish/remove (null)/publish → image public then 401, enquiry POST + PATCH, logout revokes the session |
+| Throttle | 8 failures with rotating forged `X-Forwarded-For` → 429; key = the real client address appended by Apache |
+| WAF | 0 ModSecurity denials after the two narrow exclusions; before them, 911100 and 920420 blocked PUT/PATCH and uploads (observed, then excluded) |
+| Restore drill | Pre-test backup integrity ok; after restore: users 0, media 0, published content hash identical, throttle table empty; temporary Basic Auth users removed |
+
+Additional:
+
+- WAF still blocks attacks on proxied paths: XSS, SQLi, `../../etc/passwd`
+  and `;cat /etc/passwd` all got 403.
+- Unsafe artifacts (`tests/unsafe-artifacts.sh`, 16 fixtures plus 4
+  invariants): **20 ok / 0 fail**, repeated after every deploy-script change.
+- Sandboxed candidate: release code sees only `/home/binzomah/app` (no
+  `public_html`, no mail), and the code tree and `/etc` are read-only.
+  Broken release refused; good release `69c4146` deployed through the CI
+  gate, with the smoke test passing through Apache in preview mode.
+- Owner-account command tested against a disposable DB (created; second run
+  refused; ENOENT when `.data` is missing, with no change made).
+
+## 4. Performance through Apache, TLS and ModSecurity (from the server itself)
+
+Sequential, 200 requests each, one new TLS connection per request:
+
+| Path | Direct (loopback) p50 / p95 / p99 | Through Apache p50 / p95 / p99 |
+|---|---|---|
+| `/en` | 15.3 / 27.9 / 38.8 ms | 37.7 / 46.1 / 50.4 ms |
+| `/ar` | 13.3 / 19.0 / 23.5 ms | 37.0 / 44.1 / 45.9 ms |
+| `/api/content` | 2.8 / 3.8 / 4.4 ms | 22.4 / 25.5 / 27.9 ms |
+| `/_nuxt/*.js` | 1.3 / 2.7 / 4.4 ms | 45.2 / 50.5 / 55.6 ms |
+
+- On one reused HTTP/2 connection, `/en` is p50 19.1, p95 27.1 and p99
+  48.7 ms. The ~20 ms of added cost above is mostly the TLS handshake per
+  new connection; browsers reuse connections.
+- Load of 600 × `/en` at 10 concurrent new connections: 600/600 HTTP 200
+  (0% errors), 54 req/s, p50 166, p95 240, p99 275 ms.
+  - CPU: Node 12.4 s (≈ 20 ms per SSR page, capped at 150% by systemd) and
+    httpd 8.5 s (TLS + brotli + WAF).
+  - The host was 73% busy across 4 vCPU **including the curl load
+    generator on the same machine**.
+  - Memory: Node peak 156 MiB (limit 768), httpd 140 MiB; 5.8 GiB free
+    during the run.
+- Image processing through Apache: 2.7 MB in 0.93 s and 10.2 MB in 1.48 s;
+  earlier loopback measurement of a 24 MP image peaked at 164 MiB.
+- Compression: `/en` is 108 KB raw, 24.4 KB gzip, 23.0 KB brotli.
+- Assessment: at 54 req/s of uncached SSR the site uses at most 1.5
+  vCPU, by design, leaving ≥ 2.5 vCPU and > 5 GiB RAM for the WooCommerce
+  stores. If traffic grows, the first lever is a short SSR cache for
+  public pages (not enabled; it would need invalidation on publish).
