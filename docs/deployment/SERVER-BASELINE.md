@@ -1,41 +1,44 @@
 # Server baseline
 
-Target: GoDaddy self-managed VPS `server01.binzomahcosmetics.com` (`92.205.109.37`),
-AlmaLinux 9.9, cPanel/WHM, Apache 2.4 (MPM event), 4 vCPU / 8 GB RAM / 200 GB / 4 GiB swap.
+Target: `server01.binzomahcosmetics.com` (`92.205.109.37`), GoDaddy VPS, KVM.
+Audited read-only on 2026-11-30 over SSH (`binzops`, host key pinned in
+`known_hosts`, `StrictHostKeyChecking=yes`). The admin key is
+passphrase-protected; the operator loads it into the Windows `ssh-agent`
+before an agent connects.
 
-## Verification status
+## Verified
 
-Everything below the "Supplied" heading comes from the operator's brief of
-2026-11-30. None of it has been verified by an agent yet. On 2026-11-30 the
-agent could not open an SSH session:
+| Area | Verified state |
+|---|---|
+| OS / kernel / systemd | AlmaLinux 9.9, glibc 2.34, systemd 252; 4 vCPU, 7.5 GiB RAM, 4 GiB swap, 199 GB disk (8% used) |
+| Node.js | `/usr/bin/node` v24.22.1, npm 11.19.1, `node:sqlite` 3.54.1, `sqlite3` CLI present |
+| cPanel | 11.138.0.29; Apache 2.4.71 (cPanel) runs as `nobody` (uid 65534); event MPM; proxy, proxy_http, headers, rewrite, http2, security2 loaded; `remoteip` not loaded |
+| Firewall | nftables. `inet binz_guard` (input policy drop: 22, 80, 443, 2083, 2087, 2224, DNS, mail) persisted in `/etc/nftables/binz-guard.nft`, included from `/etc/sysconfig/nftables.conf`. cPanel's `inet filter` (accept) and `cpanel_smtp_restrict` are also present. `ExecReload` flushes the whole ruleset, so changes are applied incrementally and never by reload |
+| Listening | Public: SSH, HTTP(S), cPanel/WHM/webmail/DAV, mail, DNS, `nydus-ex-api` 2224. Loopback: MariaDB 3306, cPHulk, spamd, PowerDNS control, and the app on 127.0.0.1:3100 |
+| SSH | Key only, `PermitRootLogin no`, no AllowUsers restriction |
+| TLS | Let's Encrypt `CN=binzomahcosmetics.com` (SAN apex + www), valid to 2027-02-28; the HTTPS vhost is bound to the public IP |
+| Apache vhost | `binzomahcosmetics.com` with aliases www, mail, cpanel, webmail, webdisk, cpcalendars, cpcontacts, autoconfig, autodiscover; `SuexecUserGroup binzomah`; userdata Include lines are present but commented (no includes exist yet) |
+| ModSecurity | Engine On; OWASP CRS 3 (cPanel vendor), `SecRequestBodyLimitAction ProcessPartial`; CRS tx limits: `arg_length=400`, `max_num_args=255`, `max_file_size=1 MiB` |
+| Account `binzomah` | uid 1001, shell `noshell`, quota 10 GiB (400 KB used), DocumentRoot `public_html` (`.htaccess` with cPanel PHP handler, `index.html` Coming Soon, `.user.ini`, `.well-known`), mail routing **remote** (`/etc/remotedomains`), no databases, default FTP and system mailbox only |
+| Package | Was unlimited FTP/POP/SQL/lists and 4 Passenger apps → **now 0** (P01-04) |
+| WHM 2FA | Policy enabled; root enrolled; cPanel user `binzomah` **not** enrolled |
+| WHM backups | `backupenable=0` (disabled), as stated in the brief |
+| FileProtect / SymlinkProtect | FileProtect on; `SymlinkProtect On` |
+| Apache include `cloudflare.conf` | Generated 2026-11-30 13:33 (CF ranges for `RemoteIPHeader`); inert because `mod_remoteip` is not loaded. DNS is not behind Cloudflare |
 
-- The host key for `92.205.109.37` is present in the Windows `known_hosts`
-  (ed25519, rsa, ecdsa). Connections use `StrictHostKeyChecking=yes`.
-- The private key `%USERPROFILE%\.ssh\binzomah_vps_ed25519` is
-  passphrase-protected, and the Windows `ssh-agent` service is stopped.
-  Agents must not type key passphrases. An operator has to load the key into
-  an agent, then connect with Windows OpenSSH (`ssh.exe`):
+## Pre-existing items found (not changed)
 
-  ```powershell
-  Set-Service ssh-agent -StartupType Manual   # elevated PowerShell, once
-  Start-Service ssh-agent
-  ssh-add "$env:USERPROFILE\.ssh\binzomah_vps_ed25519"
-  ```
+- `/etc/sudoers.d/48-wp-toolkit` has mode 0644 (should be 0440), so
+  `visudo -c` reports it. It belongs to cPanel WP Toolkit; fix it through
+  that product or `chmod 0440` once WP Toolkit's behaviour is confirmed.
+- `/home/binzomah/access-logs` and `/home/binzomah/www` are cPanel symlinks
+  shown as 0777 (normal for symlinks).
+- HTTP on the domain currently serves the Coming Soon page with 200 (no
+  HTTPS redirect). The staged `std` include fixes this at cut-over.
 
-Once SSH works, run the Phase 00 read-only audit
-(`DEPLOYMENT-PLAN.md`, task P00-02) and record the results here.
+## Added by this deployment
 
-## Supplied (unverified)
-
-| Area | Supplied state | Deployment relevance |
-|---|---|---|
-| SSH | Key-only, no root login, admin user `binzops` with sudo | Admin path only; never used by CI |
-| Firewall | nftables table `inet binz_guard`, input policy DROP | Node port must never be opened; the loopback restriction is added here (P05-04) |
-| WAF | ModSecurity + OWASP CRS enabled | Expect body-limit conflicts on CMS endpoints (SEC-05) |
-| Apache | 2.4.71, event, MaxRequestWorkers 150, Timeout 180, proxy/headers/rewrite/ssl/http2/brotli/deflate/expires modules | Reverse proxy via cPanel userdata includes |
-| Node.js | v24.22.1 (AppStream `nodejs:24`), npm 11.19.1, `/usr/bin/node`, SQLite 3.54.1 | Meets `engines.node >=24.20.0` |
-| PHP / MariaDB / Redis | Reserved for WooCommerce; Redis service disabled | Not touched by this deployment |
-| Account | `binzomah`, home `/home/binzomah`, DocumentRoot `public_html` (Coming Soon page), shell disabled, ~10 GB quota | App lives in `/home/binzomah/app`, outside `public_html` |
-| TLS | AutoSSL (Let's Encrypt) for apex and `www`, HTTP/2 200 on both | Keep `/.well-known/` out of the proxy |
-| Backups | GoDaddy on-demand snapshot `prekernel261130` only; WHM backups deferred; no off-site; restore untested | Application backups added in Phase 08 |
-| Package limits | Reported "Unlimited" for FTP/email/SQL despite intended zero | Review in P01-04 |
+See `DEPLOYMENT-PROGRESS.md`: `/home/binzomah/app`, user `binzdeploy`,
+`/usr/local/sbin/binzomah-*`, `/etc/sudoers.d/binzdeploy`, four systemd
+units, the nftables chain `app_backend`, `/etc/binzomah/apache-staged/`, and
+backups of replaced files in `/root/binzomah-config-backups/`.

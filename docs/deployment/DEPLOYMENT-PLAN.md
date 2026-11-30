@@ -9,28 +9,46 @@ Production origin: `https://binzomahcosmetics.com`. The apex is canonical and
 `www` redirects to it. Nothing in this plan changes `info@binzomah.net` in
 content (that needs owner approval).
 
-Everything server-side below is a **draft**. It has not been applied or
-verified. Each item moves through IMPLEMENTED → REVIEWED → VERIFIED in
-`DEPLOYMENT-PROGRESS.md`.
+Status: implemented on the host on 2026-11-30, except the Apache cut-over.
+Live status is in `DEPLOYMENT-PROGRESS.md`. The files actually installed
+live in `deploy/` (they supersede the drafts quoted below where the two
+differ).
 
-## Layout (Phase 01)
+## Layout (Phase 01), as implemented
 
 ```
 /home/binzomah/                 binzomah:binzomah 0711 (cPanel-managed, unchanged)
 ├── public_html/                unchanged; keeps the Coming Soon page until cut-over
-└── app/                        binzomah:binzomah 0700
-    ├── releases/<utc>-<sha>/   0750, read-only to the service at runtime
-    ├── current -> releases/…   atomic symlink swap
-    └── shared/
-        ├── data/               0700  admin.sqlite (+ -wal/-shm)
-        ├── backups/            0700  online SQLite backups
-        └── config/             0700  production.env (0600)
+└── app/                        root:binzomah 0750
+    ├── releases/<utc>-<sha>/   root:binzomah 0750/0640: the app can read but never modify its code
+    ├── current -> releases/…   atomic symlink swap (root)
+    ├── .previous -> releases/… rollback target (root)
+    └── shared/                 root:binzomah 0750
+        ├── config/             root:binzomah 0750; production.env 0640 (read by systemd and the app, writable by root only)
+        ├── data/               binzomah 0700  admin.sqlite (+ -wal/-shm)
+        └── backups/            binzomah 0700  online SQLite backups
 ```
 
 Runtime identity: the cPanel account user `binzomah`. It is not root, its
-shell stays disabled (systemd does not need one), files count against the
-account quota, and cPanel account backups include them. The account hosts no
-PHP, so nothing else runs under that identity.
+shell stays disabled (systemd does not need one), and cPanel account backups
+include the data. The account hosts no PHP, so nothing else runs under that
+identity. Code and config are root-owned so that neither the app nor anyone
+using the account's FTP or file manager can change them.
+
+Backend isolation as implemented: TCP 127.0.0.1:3100 plus the nftables
+`app_backend` chain (only uid 0 and 65534 may connect). The Unix-socket
+alternative was not needed.
+
+## Cut-over procedure (P06-02, awaiting approval)
+
+1. `install -d /etc/apache2/conf.d/userdata/{ssl,std}/2_4/binzomah/binzomahcosmetics.com`
+2. Copy `/etc/binzomah/apache-staged/ssl-binzomah-proxy.conf` →
+   `ssl/…/binzomah-proxy.conf`, and `std-binzomah-redirect.conf` →
+   `std/…/binzomah-https.conf`.
+3. `/usr/local/cpanel/scripts/rebuildhttpdconf`, then `apachectl -t`.
+4. `/scripts/restartsrv_httpd --graceful` (only if step 3 says Syntax OK).
+5. Phase 09 public tests. Rollback: remove the two files, rebuild,
+   graceful restart; the Coming Soon page returns unchanged.
 
 Deployment identity: a separate system user `binzdeploy`. Its only
 `authorized_keys` entry is restricted to a forced command, and one sudoers

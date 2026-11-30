@@ -1,10 +1,10 @@
 # Backup and restore
 
-Status: **planned, not implemented on the host.** Existing infrastructure
+Status: **implemented and verified on the host 2026-11-30**, except the off-site copy. Existing infrastructure
 backups are limited: only the GoDaddy snapshot `prekernel261130`, which
 predates later changes. WHM automated backups are deferred, there is no
-off-site copy, and no restore has been tested. None of these count as
-complete.
+off-site copy, and no server-level (snapshot) restore has been tested. None
+of these infrastructure items count as complete.
 
 ## What must be backed up
 
@@ -21,13 +21,12 @@ today but should still be recorded.
 `cp` the live `.sqlite` file: committed pages may still be sitting only in
 `-wal`.
 
-Planned host wrapper `/usr/local/sbin/binzomah-db-backup` (runs as
-`binzomah`):
+Host wrapper `/usr/local/sbin/binzomah-db-backup` (runs as `binzomah`
+via `binzomah-db-backup.service`):
 
-1. `NUXT_ADMIN_DB_PATH=… node <current>/scripts/admin-backup.mjs
-   shared/backups/daily-<utc>.sqlite`. The release tarball must include
-   `scripts/admin-backup.mjs` and `server/cms/database.ts`, or the wrapper
-   must run against a pinned copy. Decide this when the tarball is built.
+1. `node current/tools/scripts/admin-backup.mjs shared/backups/<kind>-<utc>.sqlite`
+   (each release ships the tool under `tools/`), then
+   `PRAGMA journal_mode=DELETE` so the copy is one self-contained file.
 2. `PRAGMA integrity_check` on the copy must return `ok`, or the job fails.
 3. `sha256sum` sidecar; files 0600, directory 0700.
 4. Retention: 14 daily, 8 weekly (Sunday), plus every `pre-deploy-*` from
@@ -53,3 +52,15 @@ deploy (see `DEPLOYMENT-PLAN.md`).
 
 The restore test uses a separate DB path and a separate service port, never
 the live database.
+
+## Verified results (2026-11-30)
+
+- Timer `binzomah-db-backup.timer` enabled (02:30 UTC ± 15 min, persistent).
+- A manual run gave success: integrity ok, sha256 sidecar, storage and disk
+  usage reported.
+- A failure triggered `binzomah-alert@` → mail to root via exim.
+- Pre-deploy backups were written by every deploy.
+- Restore test: the latest daily copy, in a fresh directory, on a separate
+  port: integrity ok, 7 tables, `/api/content` hash identical to live.
+- Not done: the off-site copy (owner to choose a destination), and an
+  end-to-end GoDaddy snapshot restore.
