@@ -53,6 +53,12 @@ export default defineNuxtConfig({
       dbPath: '.data/admin.sqlite',
       origin: '',
       secureCookies: process.env.NODE_ENV === 'production',
+      // Set NUXT_ADMIN_TRUST_PROXY=true only when a single reverse proxy that
+      // appends the client address to X-Forwarded-For is the sole way to reach
+      // the server (e.g. a Unix socket only that proxy can open). The login
+      // throttle then keys on that proxy-appended address instead of the
+      // proxy's own socket address, so one client cannot lock out everyone.
+      trustProxy: false,
     },
     public: {
       adminEnabled: process.env.NUXT_ADMIN_ENABLED === 'true',

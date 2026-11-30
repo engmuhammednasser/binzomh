@@ -3,11 +3,12 @@ import { spawnSync } from 'node:child_process'
 // `npm audit --audit-level=high`, except for the advisories listed here.
 // Each entry names why it cannot ship a fix yet; remove it once one does.
 const allowed = {
-  // node-forge <=1.4.0, reached only through nuxt > nitropack > listhen,
-  // which uses it for the dev server's self-signed HTTPS certificate. It
-  // is not in the build output, and 1.4.0 is the latest release (checked
-  // 2026-10-25), so no lockfile change can clear it.
-  'GHSA-86w9-cpqp-85rv': 'node-forge, dev server only; no fixed release',
+  // vue-i18n 10.0.8 is pinned by @intlify/vue-i18n-extensions@8, the range
+  // @intlify/unplugin-vue-i18n 11.2.5 requires for its build-time SFC
+  // transform. Upgrading it is a breaking change left for later. The shipped
+  // runtime is vue-i18n 11.4.24 (patched); verified in .output/server on
+  // 2026-11-30. The project uses neither escapeParameter nor srcdoc.
+  'GHSA-83rm-6c8r-g728': 'vue-i18n 10.0.8, build-time only; runtime is patched 11.x',
 }
 
 const result = spawnSync('npm audit --json', { shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })

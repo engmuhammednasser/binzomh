@@ -1,11 +1,11 @@
 import { adminContext, startSession } from '../../cms/auth'
-import { limitedJson, sameOrigin, stringValue } from '../../cms/http'
+import { clientAddress, limitedJson, sameOrigin, stringValue } from '../../cms/http'
 import { tokenHash, verifyPassword } from '../../cms/password'
 
 export default defineEventHandler(async (event) => {
   const { db, config } = adminContext(event)
   sameOrigin(event, config.admin.origin)
-  const key = tokenHash(event.node.req.socket.remoteAddress || 'local')
+  const key = tokenHash(clientAddress(event, Boolean(config.admin.trustProxy)))
   const now = Date.now()
   db.prepare('DELETE FROM attempts WHERE until<?').run(now)
   const attempt = db.prepare('SELECT count FROM attempts WHERE key=?').get(key) as { count: number } | undefined

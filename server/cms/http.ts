@@ -1,5 +1,19 @@
 import { createError, getHeader, getRequestURL, type H3Event } from 'h3'
 
+/**
+ * The address used to throttle a client. Without a trusted proxy it is the
+ * socket peer. With one, it is the LAST X-Forwarded-For entry: a proxy such as
+ * Apache mod_proxy appends the address it received the request from, so any
+ * entries a client forges sit to the left of it and are ignored.
+ */
+export function clientAddress(event: H3Event, trustProxy: boolean): string {
+  if (trustProxy) {
+    const forwarded = getHeader(event, 'x-forwarded-for')?.split(',').at(-1)?.trim()
+    if (forwarded) return forwarded
+  }
+  return event.node.req.socket.remoteAddress || 'local'
+}
+
 /** Stream-limit bodies, including chunked uploads; Content-Length alone is not trusted. */
 export async function limitedBody(event: H3Event, limit: number): Promise<Buffer> {
   if (Number(getHeader(event, 'content-length')) > limit) throw createError({ statusCode: 413, statusMessage: 'Request too large' })
