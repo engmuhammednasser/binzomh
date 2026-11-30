@@ -17,7 +17,9 @@ npm run build:admin
 npm run test:admin
 
 stage=$(mktemp -d)
-cp -a .output "$stage/.output"
+# Nitro links hoisted duplicates (e.g. node_modules/devalue -> .nitro/devalue@x);
+# copy the targets so the archive holds only regular files and directories.
+cp -rL --preserve=mode,timestamps .output "$stage/.output"
 mkdir -p "$stage/tools/scripts" "$stage/tools/server/cms"
 cp scripts/admin-backup.mjs scripts/admin-account.mjs "$stage/tools/scripts/"
 cp server/cms/database.ts server/cms/password.ts "$stage/tools/server/cms/"
