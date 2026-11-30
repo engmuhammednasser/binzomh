@@ -1,10 +1,18 @@
 #!/bin/bash
-# OnFailure notifier: mails root (forwarded to the WHM contact address) with the unit's recent log.
+# OnFailure notifier. Mails the WHM contact address (CONTACTEMAIL in
+# /etc/wwwacct.conf). Local "root" is not deliverable on cPanel ("root cannot
+# accept local mail deliveries"), so root is never the recipient.
 set -uo pipefail
 unit=${1:?unit name}
+to=$(awk '$1 == "CONTACTEMAIL" { print $2; exit }' /etc/wwwacct.conf 2>/dev/null)
+if [[ ! $to =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then
+  logger -t binzomah-alert "no valid CONTACTEMAIL in /etc/wwwacct.conf; alert for $unit not mailed"
+  exit 1
+fi
 {
-  printf 'To: root\nSubject: [%s] %s failed\n\n' "$(hostname -f)" "$unit"
+  printf 'To: %s\nFrom: binzomah-alert@%s\nSubject: [%s] %s failed\n\n' "$to" "$(hostname -f)" "$(hostname -f)" "$unit"
   systemctl status --no-pager -n 0 "$unit" 2>&1
   echo
   journalctl -u "$unit" -n 40 --no-pager 2>&1
-} | /usr/sbin/sendmail -t
+} | /usr/sbin/sendmail -t -i
+logger -t binzomah-alert "alert for $unit handed to exim"

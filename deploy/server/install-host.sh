@@ -58,7 +58,9 @@ for f in binzomah-corporate.service binzomah-db-backup.service binzomah-db-backu
 done
 systemd-analyze verify /etc/systemd/system/binzomah-corporate.service /etc/systemd/system/binzomah-db-backup.service /etc/systemd/system/binzomah-db-backup.timer
 systemctl daemon-reload
-systemctl enable binzomah-corporate.service binzomah-db-backup.timer
+systemctl enable binzomah-corporate.service
+# --now: enabling alone does not start a timer until the next boot.
+systemctl enable --now binzomah-db-backup.timer
 
 echo '== nftables (backend reachable only by Apache and root)'
 guard=/etc/nftables/binz-guard.nft

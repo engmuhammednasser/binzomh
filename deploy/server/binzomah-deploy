@@ -17,11 +17,14 @@ NODE=/usr/bin/node
 LIVE_PORT=3100
 CANDIDATE_PORT=3101
 KEEP=5
-MAX_BYTES=$((300 * 1024 * 1024))
+MAX_BYTES=$((300 * 1024 * 1024))           # compressed archive
+MAX_UNPACKED_BYTES=$((1024 * 1024 * 1024))  # sum of member sizes
+MAX_ENTRIES=20000
 PUBLIC_HOST=binzomahcosmetics.com
 PUBLIC_IP=92.205.109.37
 PROXY_INCLUDE=/etc/apache2/conf.d/userdata/ssl/2_4/binzomah/binzomahcosmetics.com/binzomah-proxy.conf
 WORK=/var/lib/binzomah-deploy
+ETC_APACHE=/etc/binzomah/apache
 
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >&2; logger -t binzomah-deploy -- "$*" 2>/dev/null || true; }
 die() { log "ERROR: $*"; exit 1; }
@@ -47,12 +50,29 @@ link_target() { if [ -L "$1" ]; then readlink -f "$1"; fi; }
 env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
 app_env() { grep -E '^[A-Z_][A-Z0-9_]*=' "$ENV_FILE"; }
 
-probe() { # probe <base-url> [extra curl args]; every public entry point must answer 2xx
-  local base=$1 path
-  shift
-  for path in /en /ar /en/brands /ar/contact /api/content /sitemap.xml /robots.txt /en/admin/login; do
+PUBLIC_PATHS='/en /ar /en/brands /ar/contact /api/content /sitemap.xml /robots.txt'
+probe() { # probe <base-url> <paths> [extra curl args]; each must answer 2xx
+  local base=$1 paths=$2 path
+  shift 2
+  for path in $paths; do
     curl -fsS --max-time 15 -o /dev/null "$@" "$base$path" || { log "probe failed: $base$path"; return 1; }
   done
+}
+probe_apache() { # through TLS + Apache + ModSecurity, as a visitor would arrive
+  local mode=$ETC_APACHE/site-mode.conf token cfg rc=0 code
+  cfg=$(mktemp "$WORK/probe.XXXXXX")
+  if ! grep -qx 'Define BINZ_LIVE' "$mode" 2>/dev/null; then
+    # Preview mode: present the preview cookie (from the root-only mode file; never on argv).
+    token=$(sed -n 's/^Define BINZ_PREVIEW_TOKEN \([0-9a-f]\{64\}\)$/\1/p' "$mode")
+    [ -n "$token" ] || { rm -f "$cfg"; log "no preview token in $mode"; return 1; }
+    printf 'cookie = "binz_preview=%s"\n' "$token" > "$cfg"
+  fi
+  probe "https://$PUBLIC_HOST" "$PUBLIC_PATHS" --resolve "$PUBLIC_HOST:443:$PUBLIC_IP" -K "$cfg" || rc=1
+  # The CMS must stay behind Apache Basic Auth.
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --resolve "$PUBLIC_HOST:443:$PUBLIC_IP" -K "$cfg" "https://$PUBLIC_HOST/api/admin/session")
+  [ "$code" = 401 ] || { log "probe failed: /api/admin/session via Apache returned $code, expected 401"; rc=1; }
+  rm -f "$cfg"
+  return $rc
 }
 wait_up() {
   local i
@@ -64,10 +84,8 @@ wait_up() {
 }
 probe_live() {
   wait_up "http://127.0.0.1:$LIVE_PORT/en" || return 1
-  probe "http://127.0.0.1:$LIVE_PORT" || return 1
-  if [ -f "$PROXY_INCLUDE" ]; then
-    probe "https://$PUBLIC_HOST" --resolve "$PUBLIC_HOST:443:$PUBLIC_IP" || return 1
-  fi
+  probe "http://127.0.0.1:$LIVE_PORT" "$PUBLIC_PATHS /en/admin/login" || return 1
+  if [ -f "$PROXY_INCLUDE" ]; then probe_apache || return 1; fi
 }
 
 backup_db() { # backup_db <label> <release-dir>
@@ -106,7 +124,7 @@ candidate_check() { # run the unpacked release on a spare loopback port before i
     env -i PATH=/usr/bin:/bin HOME=/nonexistent "${vars[@]}" NITRO_HOST=127.0.0.1 NITRO_PORT=$CANDIDATE_PORT \
     "$NODE" "$dir/.output/server/index.mjs" >"$WORK/candidate.log" 2>&1 9>&- &
   CANDIDATE_PID=$!
-  if wait_up "http://127.0.0.1:$CANDIDATE_PORT/en" && probe "http://127.0.0.1:$CANDIDATE_PORT"; then ok=1; fi
+  if wait_up "http://127.0.0.1:$CANDIDATE_PORT/en" && probe "http://127.0.0.1:$CANDIDATE_PORT" "$PUBLIC_PATHS /en/admin/login"; then ok=1; fi
   kill "$CANDIDATE_PID" 2>/dev/null || true
   wait "$CANDIDATE_PID" 2>/dev/null || true
   CANDIDATE_PID=''
@@ -131,13 +149,25 @@ deploy() {
   bytes=$(stat -c %s "$archive")
   [ "$bytes" -gt 0 ] && [ "$bytes" -le "$MAX_BYTES" ] || die "release archive empty or larger than $MAX_BYTES bytes"
 
-  # Only regular files and directories, relative paths, no parent traversal.
-  tar -tzvf "$archive" > "$tmp/listing" || die 'release archive is not a valid gzip tar'
+  # The archive is untrusted data. Validate it completely before anything is
+  # written outside $tmp. Listings use escape quoting, so a newline or other
+  # control character in a member name shows up as a backslash sequence and is
+  # rejected by the name allowlist below instead of splitting a line.
+  gzip -t "$archive" 2>/dev/null || die 'release archive is not valid gzip'
+  tar --quoting-style=escape -tzvf "$archive" > "$tmp/listing" 2>/dev/null || die 'release archive is not a valid tar'
+  tar --quoting-style=escape -tzf "$archive" > "$tmp/names" 2>/dev/null || die 'release archive is not a valid tar'
+  # Types: regular files and directories only (no symlinks, hard links, devices, FIFOs).
   if grep -qvE '^[-d]' "$tmp/listing"; then die 'release archive contains links or special files'; fi
-  tar -tzf "$archive" > "$tmp/names"
-  if grep -qE '(^/|(^|/)\.\.(/|$))' "$tmp/names"; then die 'release archive contains unsafe paths'; fi
+  # Names: conservative character set, relative, no "." or ".." components,
+  # and only the three expected top-level entries.
+  if grep -qvE '^[A-Za-z0-9._@+/-]+$' "$tmp/names"; then die 'release archive contains disallowed characters in names'; fi
+  if grep -qE '(^/|//|(^|/)\.\.?(/|$))' "$tmp/names"; then die 'release archive contains unsafe paths'; fi
+  if grep -qvE '^(RELEASE|\.output(/.*)?|tools(/.*)?)$' "$tmp/names"; then die 'release archive contains unexpected top-level entries'; fi
+  # Decompression bomb guard: entry count and total uncompressed size.
+  [ "$(wc -l < "$tmp/names")" -le "$MAX_ENTRIES" ] || die "release archive has more than $MAX_ENTRIES entries"
+  [ "$(awk '{ s += $3 } END { printf "%d", s }' "$tmp/listing")" -le "$MAX_UNPACKED_BYTES" ] || die "release archive unpacks to more than $MAX_UNPACKED_BYTES bytes"
   for required in RELEASE .output/server/index.mjs tools/scripts/admin-backup.mjs tools/scripts/admin-account.mjs; do
-    grep -qxE "(\./)?$required" "$tmp/names" || die "release archive lacks $required"
+    grep -qxF "$required" "$tmp/names" || die "release archive lacks $required"
   done
 
   commit=$(tar -xzOf "$archive" RELEASE 2>/dev/null | sed -n 's/^commit=\([0-9a-f]\{40\}\)$/\1/p')
@@ -146,7 +176,7 @@ deploy() {
   dir=$APP/releases/$name
 
   install -d -m 0750 -o root -g "$RUN_USER" "$dir.partial"
-  tar -xzf "$archive" -C "$dir.partial" --no-same-owner --no-same-permissions
+  tar -xzf "$archive" -C "$dir.partial" --no-same-owner --no-same-permissions --no-overwrite-dir
   chown -R root:"$RUN_USER" "$dir.partial"
   chmod -R u=rwX,g=rX,o= "$dir.partial"
   mv -T "$dir.partial" "$dir"
