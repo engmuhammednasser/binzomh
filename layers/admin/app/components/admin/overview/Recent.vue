@@ -3,7 +3,8 @@
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const { enquiries } = useAdminEnquiries()
-const formConnected = computed(() => Boolean(useRuntimeConfig().public.contactFormEndpoint.trim()))
+const { settings: enquirySettings } = useAdminEnquirySettings()
+const formConnected = computed(() => Boolean(enquirySettings.value?.formWired && enquirySettings.value?.formEnabled))
 
 const recent = computed(() => [...enquiries.value]
   .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))

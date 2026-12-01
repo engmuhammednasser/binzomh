@@ -16,7 +16,7 @@ const props = defineProps<{ content: ContactContent }>()
 
 const { t } = useI18n()
 const route = useRoute()
-const { endpoint, status, submit: send, clearResult } = useContactSubmission()
+const { endpoint, available, status, submit: send, clearResult } = useContactSubmission()
 const selectedBrand = ref('')
 
 // Static HTML has no query-specific selection. Apply it after hydration,
@@ -241,7 +241,7 @@ async function submit(event: Event) {
         <!-- Shown above the form whenever there is no endpoint, so a
              disabled send button is never left unexplained. -->
         <p
-          v-if="!endpoint"
+          v-if="!available"
           class="text-small contact__notice"
         >
           {{ content.formUnavailable }}
@@ -392,7 +392,7 @@ async function submit(event: Event) {
             <BaseButton
               type="submit"
               variant="primary"
-              :disabled="!endpoint || status === 'sending'"
+              :disabled="!available || status === 'sending'"
             >
               {{ status === 'sending' ? t('contact.sending') : t('contact.send') }}
             </BaseButton>

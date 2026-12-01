@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { adminContext } from '../cms/auth'
 import { clientAddress, limitedJson, sameOrigin, invalid } from '../cms/http'
 import { allowHit, seenRecently } from '../cms/throttle'
+import { formWired, MAIL_ADDRESS, readSettings } from '../cms/enquiry-settings'
 import { validateEmail, validatePhone } from '#shared/utils/contact-validation'
 import { findBrand } from '../../content/brands'
 import type { Enquiry } from '../../types/cms'
@@ -43,12 +44,10 @@ function text(value: unknown, field: keyof typeof LENGTHS, { multiline = false, 
 
 export default defineEventHandler(async (event) => {
   const { db, config } = adminContext(event)
-  // Dormant unless the public form is pointed at this endpoint
-  // (NUXT_PUBLIC_CONTACT_FORM_ENDPOINT=/api/contact): deploying the code
-  // alone neither enables submissions nor exposes a working endpoint.
-  if (config.public.contactFormEndpoint.trim() !== `${config.app.baseURL.replace(/\/$/, '')}/api/contact`) {
-    throw createError({ statusCode: 404 })
-  }
+  // Open only when the server is wired to this endpoint
+  // (NUXT_PUBLIC_CONTACT_FORM_ENDPOINT=/api/contact, one-time deployment
+  // setting) AND an editor has switched the form on in the dashboard.
+  if (!formWired(event) || !readSettings(db).form_enabled) throw createError({ statusCode: 404 })
   sameOrigin(event, config.admin.origin)
   const client = clientAddress(event, Boolean(config.admin.trustProxy))
   const now = Date.now()
@@ -67,7 +66,7 @@ export default defineEventHandler(async (event) => {
 
   const name = text(body.name, 'name')
   const email = text(body.email, 'email')
-  if (validateEmail(email) || !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(email)) invalid('Invalid email')
+  if (validateEmail(email) || !MAIL_ADDRESS.test(email)) invalid('Invalid email')
   const company = text(body.company, 'company')
   const mobile = text(body.mobile, 'mobile')
   if (validatePhone(mobile)) invalid('Invalid mobile number')
@@ -89,7 +88,14 @@ export default defineEventHandler(async (event) => {
   db.exec('BEGIN IMMEDIATE')
   try {
     db.prepare('INSERT INTO enquiries VALUES(?,?)').run(enquiry.id, JSON.stringify(enquiry))
-    db.prepare('INSERT INTO enquiry_notifications(id,state,attempts,created,updated) VALUES(?,\'pending\',0,?,?)').run(enquiry.id, now, now)
+    // Email is secondary: one queued message per enabled recipient, with the
+    // address captured now. No recipients or notifications off = none queued;
+    // the enquiry is stored either way. Recipients never come from the request.
+    if (readSettings(db).notify_enabled) {
+      const recipients = db.prepare('SELECT id, email FROM notification_recipients WHERE enabled=1 ORDER BY created').all() as { id: string, email: string }[]
+      const queue = db.prepare('INSERT INTO notification_deliveries(id, kind, enquiry_id, recipient_id, recipient, state, next_attempt, created, updated) VALUES(?, \'enquiry\', ?, ?, ?, \'pending\', ?, ?, ?)')
+      for (const recipient of recipients) queue.run(randomUUID(), enquiry.id, recipient.id, recipient.email, now, now, now)
+    }
     db.exec('COMMIT')
   }
   catch (error) {

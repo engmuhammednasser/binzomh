@@ -8,13 +8,23 @@ export function useContactSubmission() {
   let controller: AbortController | undefined
   let disposed = false
 
+  // The site's own endpoint can be switched on and off from the dashboard, so
+  // ask the server (resolved during SSR, carried in the payload). An external
+  // form service, or no endpoint at all, needs no request.
+  const sameOrigin = endpoint.value.startsWith('/') && !endpoint.value.startsWith('//')
+  const base = config.app.baseURL.replace(/\/$/, '')
+  const { data: remote } = useAsyncData('contact-form-status', () => sameOrigin
+    ? $fetch<{ enabled: boolean }>(`${base}/api/contact-status`).catch(() => ({ enabled: false }))
+    : Promise.resolve({ enabled: Boolean(endpoint.value) }), { default: () => ({ enabled: false }) })
+  const available = computed(() => Boolean(endpoint.value) && Boolean(remote.value?.enabled))
+
   onScopeDispose(() => {
     disposed = true
     controller?.abort()
   })
 
   async function submit(form: HTMLFormElement): Promise<boolean> {
-    if (!endpoint.value || status.value === 'sending') return false
+    if (!available.value || status.value === 'sending') return false
     const data = new FormData(form)
     // The page language, so the team can see which version of the form was used.
     data.set('locale', locale.value)
@@ -41,5 +51,5 @@ export function useContactSubmission() {
     if (status.value !== 'sending') status.value = 'idle'
   }
 
-  return { endpoint, status: readonly(status), submit, clearResult }
+  return { endpoint, available, status: readonly(status), submit, clearResult }
 }

@@ -55,3 +55,29 @@ export interface Enquiry {
   locale?: 'en' | 'ar'
   source?: 'website'
 }
+
+/** One notification message to one recipient. "accepted" = accepted by the mail transport, not proof of inbox delivery. */
+export interface DeliveryView {
+  id: string
+  kind: 'enquiry' | 'test'
+  recipient: string
+  state: 'pending' | 'accepted' | 'retrying' | 'failed'
+  attempts: number
+  lastAttempt: string | null
+  acceptedAt: string | null
+  created: string
+  /** A fixed, safe description; never raw transport output. */
+  error: string | null
+  retryable: boolean
+}
+export interface RecipientView { id: string, email: string, enabled: boolean, last: DeliveryView | null }
+export interface EnquirySettingsView {
+  /** The server is configured to serve the public form endpoint. */
+  formWired: boolean
+  formEnabled: boolean
+  notifyEnabled: boolean
+  maxRecipients: number
+  recipients: RecipientView[]
+  latest: DeliveryView | null
+  lastWeek: Partial<Record<DeliveryView['state'], number>>
+}

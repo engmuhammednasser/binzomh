@@ -12,6 +12,7 @@ export function useAdminNav() {
   const items = computed(() => [
     { to: '/admin', label: t('admin.nav.overview'), icon: 'overview' as const },
     { to: '/admin/enquiries', label: t('admin.nav.enquiries'), icon: 'inbox' as const, badge: newCount.value || undefined },
+    { to: '/admin/enquiry-settings', label: t('admin.nav.enquirySettings'), icon: 'bell' as const },
     { to: '/admin/brands', label: t('admin.nav.brands'), icon: 'brands' as const },
     { to: '/admin/team', label: t('admin.nav.team'), icon: 'team' as const },
     { to: '/admin/pages', label: t('admin.nav.pages'), icon: 'pages' as const },

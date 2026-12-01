@@ -188,6 +188,11 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
       >
         {{ enquiry.message }}
       </p>
+
+      <AdminEnquiriesNotifications
+        v-if="enquiry.source === 'website'"
+        :enquiry-id="enquiry.id"
+      />
     </template>
 
     <div

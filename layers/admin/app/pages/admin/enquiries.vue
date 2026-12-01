@@ -10,8 +10,9 @@ const router = useRouter()
 const detail = useTemplateRef<{ focus: () => void }>('detail')
 
 useHead({ title: () => t('admin.enquiries.heading') })
-// The public form posts here once an endpoint is configured.
-const formConnected = computed(() => Boolean(useRuntimeConfig().public.contactFormEndpoint.trim()))
+// The public form posts here when it is wired on the server and switched on in Enquiry settings.
+const { settings: enquirySettings } = useAdminEnquirySettings()
+const formConnected = computed(() => Boolean(enquirySettings.value?.formWired && enquirySettings.value?.formEnabled))
 
 // Query state makes overview shortcuts, reloads and browser history agree.
 // Unknown or repeated query values fall back to the unfiltered inbox.

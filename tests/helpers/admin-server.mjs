@@ -14,6 +14,8 @@ for (const file of [path, `${path}-wal`, `${path}-shm`]) {
 const db = openDatabase(path)
 const password = randomBytes(24).toString('base64url')
 db.prepare('INSERT INTO users VALUES(?,?)').run('browser@example.com', await hashPassword(password))
+// The public form is wired below and switched on here, as an editor would.
+db.prepare('UPDATE enquiry_settings SET form_enabled=1 WHERE id=1').run()
 db.close()
 writeFileSync('.data/admin-browser-credentials.json', JSON.stringify({ email: 'browser@example.com', password }), { mode: 0o600 })
 process.env.NUXT_ADMIN_DB_PATH = path

@@ -27,15 +27,31 @@ test('public contact endpoint: validation, abuse controls, storage and dashboard
     headers: { ...(origin ? { origin } : {}), ...(type ? { 'content-type': type } : {}), 'x-forwarded-for': ip },
     body: raw ?? JSON.stringify(body),
   })
-  const rows = () => {
+  const sql = (fn) => {
     const c = openDatabase(path)
     try {
-      return c.prepare('SELECT e.data, n.state FROM enquiries e LEFT JOIN enquiry_notifications n ON n.id=e.id ORDER BY e.rowid').all()
-        .map(row => ({ ...JSON.parse(row.data), notification: row.state }))
+      return fn(c)
     }
-    finally { c.close() }
+    finally {
+      c.close()
+    }
   }
+  const rows = () => sql(c => c.prepare('SELECT data FROM enquiries ORDER BY rowid').all().map(row => JSON.parse(row.data)))
+  const deliveries = id => sql(c => c.prepare('SELECT recipient, state, kind FROM notification_deliveries WHERE enquiry_id=? ORDER BY recipient').all(id).map(r => ({ ...r })))
+  const setSettings = (form, notify) => sql(c => c.prepare('UPDATE enquiry_settings SET form_enabled=?, notify_enabled=? WHERE id=1').run(form, notify))
+  const setRecipients = list => sql((c) => {
+    c.exec('DELETE FROM notification_recipients')
+    for (const [email, enabled] of list) c.prepare('INSERT INTO notification_recipients VALUES(?,?,?,?,?)').run(randomUUID(), email, enabled ? 1 : 0, Date.now(), Date.now())
+  })
   try {
+    await t.test('closed until wired on the server AND switched on in the dashboard; status endpoint says so', async () => {
+      // Wired (env) but switched off in the dashboard (the default).
+      assert.equal((await post(valid())).status, 404)
+      assert.deepEqual(await (await fetch(`${server.base}/api/contact-status`)).json(), { enabled: false })
+      setSettings(1, 0)
+      assert.deepEqual(await (await fetch(`${server.base}/api/contact-status`)).json(), { enabled: true })
+      assert.equal(rows().length, 0)
+    })
     await t.test('the endpoint is dormant (404) until the public form is pointed at it', async () => {
       const dormant = await startServer(undefined, { ...env, NUXT_PUBLIC_CONTACT_FORM_ENDPOINT: '' })
       try {
@@ -45,7 +61,7 @@ test('public contact endpoint: validation, abuse controls, storage and dashboard
       finally { await dormant.stop() }
       assert.equal(rows().length, 0)
     })
-    await t.test('valid English and Arabic submissions are stored as new website enquiries with a pending notification', async () => {
+    await t.test('valid English and Arabic submissions are stored; with notifications off nothing is queued', async () => {
       const en = await post(valid())
       assert.equal(en.status, 200)
       assert.match(en.headers.get('content-type'), /application\/json/)
@@ -58,11 +74,30 @@ test('public contact endpoint: validation, abuse controls, storage and dashboard
       assert.equal(first.status, 'new')
       assert.equal(first.locale, 'en')
       assert.equal(first.mobile, '+966 50 000 0000')
-      assert.equal(first.notification, 'pending')
+      assert.deepEqual(deliveries(first.id), [])
       assert.equal(second.name, 'سارة العتيبي')
       assert.equal(second.brand, 'zoa')
       assert.equal(second.locale, 'ar')
       assert.equal(second.message, 'نرغب في التعاون.\nشكرًا لكم.')
+    })
+    await t.test('notifications: none without enabled recipients; one snapshot per enabled recipient; never from the request', async () => {
+      setSettings(1, 1)
+      setRecipients([])
+      assert.equal((await post(valid({ email: 'none@example.test' }))).status, 200)
+      assert.deepEqual(deliveries(rows().at(-1).id), [], 'no recipients: enquiry stored, nothing queued')
+      setRecipients([['sales@example.test', true], ['off@example.test', false], ['ops@example.test', true]])
+      assert.equal((await post(valid({ email: 'multi@example.test', recipients: ['attacker@example.test'], notify: 'attacker@example.test' }))).status, 200)
+      const id = rows().at(-1).id
+      assert.deepEqual(deliveries(id), [
+        { recipient: 'ops@example.test', state: 'pending', kind: 'enquiry' },
+        { recipient: 'sales@example.test', state: 'pending', kind: 'enquiry' },
+      ])
+      // Editing the recipients afterwards does not redirect what was queued.
+      sql(c => c.prepare('UPDATE notification_recipients SET email=? WHERE email=?').run('new-sales@example.test', 'sales@example.test'))
+      assert.ok(deliveries(id).some(d => d.recipient === 'sales@example.test'))
+      setSettings(1, 0)
+      assert.equal((await post(valid({ email: 'off-again@example.test' }))).status, 200)
+      assert.deepEqual(deliveries(rows().at(-1).id), [], 'notifications off: stored, nothing queued')
     })
     await t.test('required fields, formats, lengths and unknown brands are rejected with 422', async () => {
       const before = rows().length
@@ -142,7 +177,6 @@ test('public contact endpoint: validation, abuse controls, storage and dashboard
       assert.equal(arabic.mobile, '+966 50 000 0000')
       const patched = await fetch(`${server.base}/api/admin/enquiries`, { method: 'PATCH', headers: { cookie, 'origin': server.base, 'x-csrf-token': csrf, 'content-type': 'application/json' }, body: JSON.stringify({ id: arabic.id, status: 'replied', previous: 'new' }) })
       assert.equal(patched.status, 200)
-      assert.equal(rows().find(item => item.id === arabic.id).notification, 'pending', 'status edits leave the outbox untouched')
     })
     await t.test('enquiries survive a restart', async () => {
       const count = rows().length
