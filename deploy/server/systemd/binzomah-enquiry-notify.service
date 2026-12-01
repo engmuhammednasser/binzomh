@@ -9,17 +9,17 @@ Group=binzomah
 UMask=0077
 ExecStart=/usr/bin/node /usr/local/lib/binzomah/enquiry-notify.mjs
 TimeoutStartSec=300
-# sendmail (exim) is setuid root, so NoNewPrivileges/RestrictSUIDSGID cannot
-# be set and /var must stay writable for the exim spool. The script itself is
-# root-owned and outside any release; only the database is writable here.
+# cPanel's /usr/sbin/sendmail is setgid "mailtrap". Any option that implies
+# NoNewPrivileges=yes would silently strip that and break delivery: so no
+# NoNewPrivileges, RestrictSUIDSGID, PrivateDevices, ProtectKernel*,
+# ProtectClock, RestrictAddressFamilies, RestrictNamespaces, LockPersonality,
+# SystemCallFilter/Architectures or MemoryDenyWriteExecute here (systemd.exec).
+# The script itself is root-owned and outside every release; the app user can
+# write only the database, and /etc and /usr stay read-only.
 PrivateTmp=yes
-PrivateDevices=yes
 ProtectSystem=full
 ProtectHome=tmpfs
 BindReadOnlyPaths=/home/binzomah/app/shared/config
 BindPaths=/home/binzomah/app/shared/data
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
 ProtectControlGroups=yes
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 MemoryMax=256M

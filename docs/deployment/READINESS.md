@@ -35,7 +35,9 @@ Coming Soon still public.
 | 14 | Operational | Store/delete the local CI private key after adding the secret | — | — | ⬜ | You |
 | 15 | Operational | Investigate SMTP AUTH guessing from 20.91.241.65 (cPHulk) | ⬜ | ✅ observed | ⬜ | You |
 | 16 | Business approval | Content approval and public cut-over | ✅ | ✅ | ✅ live since 2026-12-01 10:39 UTC (56/56 checks) | Done |
-| 19 | Operational | Create the CMS owner account (CMS had 0 users at cut-over) | — | — | ⬜ | You |
+| 19 | Operational | Create the CMS owner account | ✅ | ✅ | ✅ (1 owner, 2026-12-01) | Done |
+| 20 | Business approval | Website contact form: approve the notification recipient and public activation (`CONTACT-FORM.md`) | ✅ dormant | ✅ | ⬜ | You |
+| 21 | Business approval | SPF and DKIM for binzomahcosmetics.com (DNS) for reliable notification delivery | — | ✅ | ⬜ | You |
 | 17 | Business approval | Push branch, PR, merge (`deploy/production-cms`) | — | — | ⬜ | You |
 | 18 | Business approval | `info@binzomah.net` in content vs the new domain | — | — | ⬜ | You (unchanged) |
 

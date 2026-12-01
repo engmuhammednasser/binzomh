@@ -22,10 +22,10 @@ export async function sendContactEnquiry(
   signal: AbortSignal,
   fetcher: typeof fetch = fetch,
 ) {
-  // The site's own endpoint (a same-origin path) takes JSON: ModSecurity does
-  // not split a JSON body into form arguments, so CRS's short per-argument
-  // length limit never truncates or blocks a long message. A third-party form
-  // service keeps receiving the FormData post it was configured for.
+  // The site's own endpoint (a same-origin path) takes JSON, which the server
+  // reads with a streamed size limit and an exact content-type check, like the
+  // dashboard APIs. A third-party form service keeps receiving the FormData
+  // post it was configured for.
   const sameOrigin = endpoint.startsWith('/') && !endpoint.startsWith('//')
   const response = await fetcher(endpoint, sameOrigin
     ? { method: 'POST', body: JSON.stringify(Object.fromEntries(data)), headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }, signal }

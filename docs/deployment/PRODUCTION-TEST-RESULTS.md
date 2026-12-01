@@ -86,3 +86,16 @@ Sequential, 200 requests each, one new TLS connection per request:
   vCPU, by design, leaving ≥ 2.5 vCPU and > 5 GiB RAM for the WooCommerce
   stores. If traffic grows, the first lever is a short SSR cache for
   public pages (not enabled; it would need invalidation on publish).
+
+## 5. Contact form (2026-12-01)
+
+| Suite | Result |
+|---|---|
+| `tests/admin/contact.test.mjs` (dormant 404, EN/AR storage, 15 validation cases incl. CRLF/U+2028/NUL, 415/400/413/403 transport, honeypot, duplicate, XSS/SQL/mass assignment, rate limit + forged XFF, private inbox + PATCH, restart) | 10/10 |
+| `tests/admin/enquiry-notify.test.mjs` (fixed recipient, encoded headers, injection in body only, no PII in log, retry×4 then failed + exit 1, hourly cap, stale skip, disabled) | 5/5 (Linux) |
+| Admin browser E2E: Arabic form → CMS (details, markup shown as text, mobile search), desktop + mobile | 26/26 suite |
+| Public: unit 35/35, browser 25 + 5 skipped by design; transport contract updated (JSON same-origin, FormData external) | pass |
+| Linux build `6f6b842` (AlmaLinux digest) | audit clean, 35 + 29 tests |
+| Host `contact-host.sh`: rollback compatibility, dormant endpoint through Apache/WAF (Arabic, 5000 chars, markup/SQL-looking JSON all reach the app; GET 404; CMS 401), real sendmail→exim from the mailer sandbox to the local mailbox (From/Reply-To verified, message deleted) | 17/17 |
+
+Found and fixed during testing: the mailer timer never fired (`OnActiveSec` added); systemd sandbox options implying NoNewPrivileges broke setgid sendmail (removed from the mailer unit only); the audit gate blocked a new critical `cross-spawn` advisory (patched).

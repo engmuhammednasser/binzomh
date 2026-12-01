@@ -3,6 +3,10 @@ Description=Send queued website-enquiry notifications every minute
 
 [Timer]
 OnBootSec=2min
+# Also count from when the timer itself starts (install/enable --now);
+# otherwise, long after boot, it never fires because the service has not
+# run yet for OnUnitActiveSec to measure from.
+OnActiveSec=30s
 OnUnitActiveSec=1min
 AccuracySec=10s
 

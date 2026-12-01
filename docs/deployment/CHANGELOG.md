@@ -65,3 +65,9 @@ READINESS added; tests under `deploy/server/tests/`.
 - `apache-site.sh live` (backup of the previous Apache files in `/root/binzomah-config-backups/20261201T103923Z-apache`). Post-checks 56/56, so no automatic revert was needed (`deploy/server/tests/cutover.sh`).
 - Verified afterwards: redeploy of the same revision and two rollbacks through the CI gate in live mode; external check (public pages 200, HTTP→HTTPS and www→apex 301, admin 401, port 3100 closed from the internet, TLS valid).
 - Live release `20261201T103948Z-69c4146dbaa6`. `public_html` (Coming Soon) untouched and available for rollback.
+
+## 2026-12-01: contact form (dormant)
+
+- Repo: `da07967` (feature), `6f6b842` (cross-spawn 7.1.2, critical advisory in build tooling, found by the audit gate; targeted update only). Later commit: mailer unit sandbox fix (setgid sendmail), timer `OnActiveSec`, test and comment updates (no functional app change).
+- Server: mailer installed (`/usr/local/lib/binzomah/enquiry-notify.mjs`, `binzomah-enquiry-notify.{service,timer}`, `enquiry-notify.conf` with empty NOTIFY_TO). Release `20261201T121317Z-6f6b842ed7ec` deployed through the CI gate (pre-deploy backup, candidate, Apache probe). New table `enquiry_notifications` (additive). Rollback to the previous release and forward verified.
+- Not changed: production.env (form still disconnected), DNS, ModSecurity, Apache.
