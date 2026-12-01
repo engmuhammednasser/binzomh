@@ -39,10 +39,20 @@ chown root:binzomah "$APP/shared/config/production.env"
 chmod 0640 "$APP/shared/config/production.env"
 
 echo '== programs'
-for f in binzomah-deploy binzomah-deploy-gate binzomah-db-backup binzomah-alert; do
+for f in binzomah-deploy binzomah-deploy-gate binzomah-db-backup binzomah-alert binzomah-offsite-backup; do
   keep "/usr/local/sbin/$f"
   install -m 0755 -o root -g root "$src/$f" "/usr/local/sbin/$f"
 done
+# Enquiry mailer: root-owned code outside any release (a release cannot change it).
+install -d -m 0755 -o root -g root /usr/local/lib/binzomah
+keep /usr/local/lib/binzomah/enquiry-notify.mjs
+install -m 0644 -o root -g root "$src/enquiry-notify.mjs" /usr/local/lib/binzomah/enquiry-notify.mjs
+# Notifications stay OFF (empty NOTIFY_TO) until the recipient is approved.
+if [ ! -f "$APP/shared/config/enquiry-notify.conf" ]; then
+  grep -E '^[A-Z_][A-Z0-9_]*=' "$src/enquiry-notify.conf.example" > "$APP/shared/config/enquiry-notify.conf"
+fi
+chown root:binzomah "$APP/shared/config/enquiry-notify.conf"
+chmod 0640 "$APP/shared/config/enquiry-notify.conf"
 
 echo '== sudoers'
 visudo -cqf "$src/sudoers-binzdeploy"
@@ -52,15 +62,16 @@ install -m 0440 -o root -g root "$src/sudoers-binzdeploy" /etc/sudoers.d/binzdep
 visudo -cqf /etc/sudoers.d/binzdeploy
 
 echo '== systemd'
-for f in binzomah-corporate.service binzomah-db-backup.service binzomah-db-backup.timer binzomah-alert@.service; do
+for f in binzomah-corporate.service binzomah-db-backup.service binzomah-db-backup.timer binzomah-alert@.service binzomah-enquiry-notify.service binzomah-enquiry-notify.timer; do
   keep "/etc/systemd/system/$f"
   install -m 0644 -o root -g root "$src/systemd/$f" "/etc/systemd/system/$f"
 done
-systemd-analyze verify /etc/systemd/system/binzomah-corporate.service /etc/systemd/system/binzomah-db-backup.service /etc/systemd/system/binzomah-db-backup.timer
+systemd-analyze verify /etc/systemd/system/binzomah-corporate.service /etc/systemd/system/binzomah-db-backup.service /etc/systemd/system/binzomah-db-backup.timer \
+  /etc/systemd/system/binzomah-enquiry-notify.service /etc/systemd/system/binzomah-enquiry-notify.timer
 systemctl daemon-reload
 systemctl enable binzomah-corporate.service
 # --now: enabling alone does not start a timer until the next boot.
-systemctl enable --now binzomah-db-backup.timer
+systemctl enable --now binzomah-db-backup.timer binzomah-enquiry-notify.timer
 
 echo '== nftables (backend reachable only by Apache and root)'
 guard=/etc/nftables/binz-guard.nft

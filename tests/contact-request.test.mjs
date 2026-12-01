@@ -25,11 +25,21 @@ test('contact transport rejects HTML, malformed JSON, provider rejection and HTT
     await assert.rejects(sendContactEnquiry('/local-test', data, 'ok', new AbortController().signal, async () => response))
     assert.equal(data.get('message'), 'Local test')
   }
+  // The site's own endpoint (same-origin path) receives JSON...
   await sendContactEnquiry('/local-test', data, 'ok', new AbortController().signal, async (_url, init) => {
     assert.equal(init.method, 'POST')
-    assert.equal(init.body, data)
+    assert.equal(init.headers['Content-Type'], 'application/json')
+    assert.deepEqual(JSON.parse(init.body), { message: 'Local test' })
     return Response.json({ ok: true })
   })
+  // ...while a third-party form service keeps receiving the FormData post.
+  for (const endpoint of ['https://forms.example/f/abc', '//forms.example/f/abc']) {
+    await sendContactEnquiry(endpoint, data, 'ok', new AbortController().signal, async (_url, init) => {
+      assert.equal(init.body, data)
+      assert.equal(init.headers['Content-Type'], undefined)
+      return Response.json({ ok: true })
+    })
+  }
 })
 
 test('contact transport propagates an aborted request', async () => {

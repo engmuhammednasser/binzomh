@@ -19,5 +19,6 @@ writeFileSync('.data/admin-browser-credentials.json', JSON.stringify({ email: 'b
 process.env.NUXT_ADMIN_DB_PATH = path
 process.env.NUXT_ADMIN_ENABLED = 'true'
 process.env.NUXT_ADMIN_SECURE_COOKIES = 'false'
-process.env.NUXT_PUBLIC_CONTACT_FORM_ENDPOINT = ''
+// The real same-origin endpoint, so the public form is tested end to end.
+process.env.NUXT_PUBLIC_CONTACT_FORM_ENDPOINT = '/api/contact'
 await import('../../.output/server/index.mjs')

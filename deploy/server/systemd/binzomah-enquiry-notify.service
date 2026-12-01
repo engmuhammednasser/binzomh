@@ -1,0 +1,25 @@
+[Unit]
+Description=Email notifications for new website enquiries
+OnFailure=binzomah-alert@%n.service
+
+[Service]
+Type=oneshot
+User=binzomah
+Group=binzomah
+UMask=0077
+ExecStart=/usr/bin/node /usr/local/lib/binzomah/enquiry-notify.mjs
+TimeoutStartSec=300
+# sendmail (exim) is setuid root, so NoNewPrivileges/RestrictSUIDSGID cannot
+# be set and /var must stay writable for the exim spool. The script itself is
+# root-owned and outside any release; only the database is writable here.
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=full
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/binzomah/app/shared/config
+BindPaths=/home/binzomah/app/shared/data
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=256M

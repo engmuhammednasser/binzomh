@@ -96,7 +96,14 @@
       "selectTitle": "No enquiry open",
       "noMatch": "No enquiries match your search.",
       "unread": "Unread",
-      "actions": "Enquiry actions"
+      "actions": "Enquiry actions",
+      "mobile": "Mobile",
+      "brand": "Brand",
+      "source": "Source",
+      "sourceWebsite": "Website form ({language})",
+      "sourceManual": "Recorded manually",
+      "formConnectedTag": "Website form connected",
+      "formConnectedNote": "Website enquiries arrive here automatically; manual entries are listed too."
     },
     "brands": {
       "heading": "Brands",

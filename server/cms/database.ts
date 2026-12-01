@@ -17,6 +17,10 @@ export function openDatabase(path: string) {
     CREATE TABLE IF NOT EXISTS revisions (id INTEGER PRIMARY KEY, draft TEXT NOT NULL, action TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS enquiries (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS media (name TEXT PRIMARY KEY, data BLOB NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL);
+    -- Email outbox for website enquiries, kept apart from the enquiry JSON so
+    -- the mailer and dashboard status edits never overwrite each other.
+    -- Additive only: older releases ignore it, so rollbacks stay safe.
+    CREATE TABLE IF NOT EXISTS enquiry_notifications (id TEXT PRIMARY KEY REFERENCES enquiries(id) ON DELETE CASCADE, state TEXT NOT NULL CHECK(state IN ('pending','sent','failed','skipped')), attempts INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL);
   `)
   return db
 }

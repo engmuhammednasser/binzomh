@@ -49,4 +49,9 @@ export interface Enquiry {
   message: string
   receivedAt: string
   status: 'new' | 'replied' | 'archived'
+  /** Set on website submissions; absent on manually recorded enquiries. */
+  mobile?: string
+  brand?: string
+  locale?: 'en' | 'ar'
+  source?: 'website'
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AdminEnquiry } from '../../../composables/useAdminEnquiries'
+import { findBrand } from '~~/content/brands'
 
 defineProps<{ enquiry: AdminEnquiry | null }>()
 const emit = defineEmits<{ back: [] }>()
@@ -140,6 +141,33 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
         >
           <dt>{{ t('admin.enquiries.company') }}</dt>
           <dd><bdi>{{ enquiry.company }}</bdi></dd>
+        </div>
+        <div
+          v-if="enquiry.mobile"
+          class="facts__item"
+        >
+          <dt>{{ t('admin.enquiries.mobile') }}</dt>
+          <dd>
+            <a
+              :href="`tel:${enquiry.mobile.replace(/[^\d+]/g, '')}`"
+              dir="ltr"
+            >{{ enquiry.mobile }}</a>
+          </dd>
+        </div>
+        <div
+          v-if="enquiry.brand"
+          class="facts__item"
+        >
+          <dt>{{ t('admin.enquiries.brand') }}</dt>
+          <dd><bdi>{{ findBrand(enquiry.brand)?.name ?? enquiry.brand }}</bdi></dd>
+        </div>
+        <div class="facts__item">
+          <dt>{{ t('admin.enquiries.source') }}</dt>
+          <dd>
+            {{ enquiry.source === 'website'
+              ? t('admin.enquiries.sourceWebsite', { language: t(enquiry.locale === 'ar' ? 'admin.common.arabic' : 'admin.common.english') })
+              : t('admin.enquiries.sourceManual') }}
+          </dd>
         </div>
         <div class="facts__item">
           <dt>{{ t('admin.enquiries.received') }}</dt>

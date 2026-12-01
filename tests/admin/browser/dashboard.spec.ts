@@ -317,3 +317,35 @@ test('login reports server failure and allows retry without clearing the passwor
   await expect(page.locator('#login-password')).toHaveValue('a-private-test-value')
   await expect(page.locator('button[type=submit]')).toBeEnabled()
 })
+
+test('a website contact form submission in Arabic reaches the enquiries inbox with its details', async ({ page }) => {
+  const marker = `QA-${Date.now()}-${test.info().project.name}`
+  await page.goto('/ar/contact?brand=zoa')
+  await page.locator('#contact-name').fill(`سارة ${marker}`)
+  await page.locator('#contact-email').fill('sara.qa@example.test')
+  await page.locator('#contact-company').fill('صيدلية الاختبار')
+  await page.locator('#contact-mobile').fill('+966 55 123 4567')
+  await page.locator('#contact-message').fill('<b>نرغب</b> في التعاون — رسالة اختبار محلية.')
+  const send = page.locator('button[type="submit"]')
+  await send.click()
+  await expect(page.locator('.contact-form__status--sent')).toBeVisible()
+  await expect(page.locator('#contact-name')).toHaveValue('')
+  await signIn(page)
+  await page.goto('/ar/admin/enquiries')
+  await expect(page.locator('.sample-tag')).toHaveText('نموذج الموقع متصل')
+  await page.getByRole('searchbox').fill(marker)
+  await page.locator('.inbox__scroll button').first().click()
+  const detail = page.locator('#enquiry-detail')
+  await expect(detail).toContainText(`سارة ${marker}`)
+  await expect(detail).toContainText('+966 55 123 4567')
+  await expect(detail).toContainText('Zoā')
+  await expect(detail).toContainText('نموذج الموقع (العربية)')
+  // Stored markup is shown as text, never rendered.
+  await expect(detail.locator('.detail__message')).toHaveText('<b>نرغب</b> في التعاون — رسالة اختبار محلية.')
+  await expect(detail.locator('.detail__message b')).toHaveCount(0)
+  // Search also matches the mobile number (back on the list: on phones the
+  // open enquiry replaces the list).
+  await page.goto('/ar/admin/enquiries')
+  await page.getByRole('searchbox').fill('+966 55 123')
+  await expect(page.locator('.inbox__scroll button').first()).toContainText(marker)
+})

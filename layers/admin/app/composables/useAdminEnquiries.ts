@@ -13,6 +13,11 @@ export interface AdminEnquiry {
   /** ISO 8601, UTC. */
   receivedAt: string
   status: EnquiryStatus
+  /** Website submissions only. */
+  mobile?: string
+  brand?: string
+  locale?: 'en' | 'ar'
+  source?: 'website'
 }
 
 /**
