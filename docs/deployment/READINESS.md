@@ -1,3 +1,5 @@
+> **2026-12-01 10:39 UTC: public cut-over done.** binzomahcosmetics.com is live (release `69c4146`, content identical to origin/main `a3395bb`). Pre-launch backup `pre-launch-20261201T103923Z.sqlite`. Revert to Coming Soon: `apache-site.sh preview`.
+
 # Production readiness report
 
 Date: 2026-11-30 16:30 UTC. Branch `deploy/production-cms` (not pushed).
@@ -32,7 +34,8 @@ Coming Soon still public.
 | 13 | Operational | GitHub `production` environment, secrets, variable, settings (`GITHUB-SETUP.md`) | ✅ workflow | ✅ | ⬜ | You |
 | 14 | Operational | Store/delete the local CI private key after adding the secret | — | — | ⬜ | You |
 | 15 | Operational | Investigate SMTP AUTH guessing from 20.91.241.65 (cPHulk) | ⬜ | ✅ observed | ⬜ | You |
-| 16 | Business approval | Content approval and public cut-over | ✅ procedure | ✅ | ⬜ | You |
+| 16 | Business approval | Content approval and public cut-over | ✅ | ✅ | ✅ live since 2026-12-01 10:39 UTC (56/56 checks) | Done |
+| 19 | Operational | Create the CMS owner account (CMS had 0 users at cut-over) | — | — | ⬜ | You |
 | 17 | Business approval | Push branch, PR, merge (`deploy/production-cms`) | — | — | ⬜ | You |
 | 18 | Business approval | `info@binzomah.net` in content vs the new domain | — | — | ⬜ | You (unchanged) |
 

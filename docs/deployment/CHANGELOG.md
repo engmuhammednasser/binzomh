@@ -58,3 +58,10 @@ READINESS added; tests under `deploy/server/tests/`.
 
 - `/etc/sudoers.d/48-wp-toolkit`: chmod 0644 → 0440 after backup (`/root/binzomah-config-backups/20261201T101820Z-wp-toolkit-sudoers/`); ownership root:root verified; full `visudo -c` exit 0; `wp-toolkit` sudo rules still listed.
 - Verified: first scheduled backup ran 2026-12-01 02:33:41 UTC (success, integrity ok, sha256 ok). Coming Soon unchanged. Kernel hardening deferred.
+
+## 2026-12-01 10:39 UTC: public cut-over
+
+- Pre-checks (release commit, service, TLS apex/www with 89 days left, DB integrity, latest scheduled backup) passed; consistent pre-launch backup `pre-launch-20261201T103923Z.sqlite`.
+- `apache-site.sh live` (backup of the previous Apache files in `/root/binzomah-config-backups/20261201T103923Z-apache`). Post-checks 56/56, so no automatic revert was needed (`deploy/server/tests/cutover.sh`).
+- Verified afterwards: redeploy of the same revision and two rollbacks through the CI gate in live mode; external check (public pages 200, HTTP→HTTPS and www→apex 301, admin 401, port 3100 closed from the internet, TLS valid).
+- Live release `20261201T103948Z-69c4146dbaa6`. `public_html` (Coming Soon) untouched and available for rollback.
