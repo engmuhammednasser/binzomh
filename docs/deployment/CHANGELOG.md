@@ -53,3 +53,8 @@ Server (backups of replaced files in /root/binzomah-config-backups/):
 
 Repository: workflow pinned and restricted; docs MFA-PLAN, GITHUB-SETUP,
 READINESS added; tests under `deploy/server/tests/`.
+
+## 2026-12-01
+
+- `/etc/sudoers.d/48-wp-toolkit`: chmod 0644 → 0440 after backup (`/root/binzomah-config-backups/20261201T101820Z-wp-toolkit-sudoers/`); ownership root:root verified; full `visudo -c` exit 0; `wp-toolkit` sudo rules still listed.
+- Verified: first scheduled backup ran 2026-12-01 02:33:41 UTC (success, integrity ok, sha256 ok). Coming Soon unchanged. Kernel hardening deferred.

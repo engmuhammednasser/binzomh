@@ -23,8 +23,8 @@ Coming Soon still public.
 | 4 | Medium | Off-site encrypted backups | ✅ script + selftest | ✅ | ⬜ (no provider) | You: provider, bucket, PGP key |
 | 5 | Medium | WHM/cPanel 2FA for cPanel user `binzomah` (root is enrolled) | ⬜ | ✅ | ⬜ | You |
 | 6 | Medium | GoDaddy recovery console access + one server-level restore test | ⬜ | ✅ | ⬜ | You / GoDaddy |
-| 7 | Low | `/etc/sudoers.d/48-wp-toolkit` 0644 (cause: WP Toolkit RPM `%post`) | ⬜ | ✅ cause known | ⬜ | You: approve `chmod 0440` (re-apply after updates) |
-| 8 | Low | Kernel isolation: `ptrace_scope=1`, `dmesg_restrict=1`, hidepid review; no CageFS | ⬜ | ✅ | ⬜ | You: approve host change |
+| 7 | Low | `/etc/sudoers.d/48-wp-toolkit` 0644 → **0440** (2026-12-01; backup in `/root/binzomah-config-backups/20261201T101820Z-wp-toolkit-sudoers/`; `visudo -c` exit 0; wp-toolkit sudo works). A WP Toolkit update rewrites it to 0644, so re-check after updates | ✅ | ✅ | ✅ | You: re-check after WP Toolkit updates |
+| 8 | Low | Kernel isolation (deferred by owner decision 2026-12-01): `ptrace_scope=1`, `dmesg_restrict=1`, hidepid review; no CageFS | ⬜ | ✅ | ⬜ | You: approve host change |
 | 9 | Low | Monitoring check that the `app_backend` nftables chain exists | ⬜ | ✅ | ⬜ | Dev (small) |
 | 10 | Low | Basic Auth has no brute-force throttle of its own | ⬜ | ✅ | ⬜ | Accept until MFA ships; long random passwords |
 | 11 | Low | Pin actions in the existing `deploy-pages.yml` | ⬜ | ✅ | ⬜ | Dev (small) |
