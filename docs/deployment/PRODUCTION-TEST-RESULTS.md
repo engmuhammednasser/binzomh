@@ -99,3 +99,19 @@ Sequential, 200 requests each, one new TLS connection per request:
 | Host `contact-host.sh`: rollback compatibility, dormant endpoint through Apache/WAF (Arabic, 5000 chars, markup/SQL-looking JSON all reach the app; GET 404; CMS 401), real sendmail→exim from the mailer sandbox to the local mailbox (From/Reply-To verified, message deleted) | 17/17 |
 
 Found and fixed during testing: the mailer timer never fired (`OnActiveSec` added); systemd sandbox options implying NoNewPrivileges broke setgid sendmail (removed from the mailer unit only); the audit gate blocked a new critical `cross-spawn` advisory (patched).
+
+## 6. Dashboard-managed notifications (2026-12-01)
+
+| Suite | Result |
+|---|---|
+| Contact API (switch closed/open, status endpoint, no recipients, notifications off, multi-recipient snapshot, recipients never from the request, plus the earlier validation and abuse cases) | 13/13 |
+| Settings API (auth, CSRF/Origin, defaults, booleans only, add/normalise/invalid/duplicate/limit 10, edit/disable/remove, test email by id + 429, retry failed-only + bounded + safe history fields, restart persistence, audit) | 9/9 |
+| Mailer, Linux (separate messages, one fails and the other is accepted, backoff, failed after 5 + exit 1, manual retry re-sends only the failed one, no redirection after change/disable/remove, notifications off: tests still sent and enquiries wait/expire, both caps) | 6/6 |
+| Admin browser, desktop + mobile (settings CRUD + duplicate/invalid + test, Arabic recipient → submission → history; full regression) | 30/30, two consecutive runs |
+| Public unit + browser | 35/35; 25 + 5 skipped by design |
+| Linux build `03443ea` | audit clean; 35 + 41, 0 skipped |
+| Host `contact-activate.sh` | migration, wiring, auth through Apache, open + EN/AR controlled submissions (deleted), real local mail path, rollback/forward: 44 ok + 1 false positive (corrected) |
+
+Note: the admin browser suite had intermittent failures from typing before
+hydration; a `visit()` helper now waits for the network to go idle after
+navigation.

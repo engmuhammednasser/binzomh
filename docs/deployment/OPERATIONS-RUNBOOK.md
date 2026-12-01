@@ -115,3 +115,11 @@ Failures of the service or the backup mail the WHM contact address
 delivery to `root` is not possible on this cPanel. Test with
 `sudo systemctl start binzomah-alert@manual-test.service`, then confirm the
 mail actually arrived in the inbox (not only accepted by the relay).
+
+## Enquiries and notifications
+
+- Recipients, the form switch and the notification switch: Dashboard → **Enquiry settings** (`CONTACT-FORM.md`). There is nothing to edit on the server.
+- Mailer state: `journalctl -u binzomah-enquiry-notify.service -n 20 --no-pager` (ids and counts only).
+- Queue at a glance: `sudo -u binzomah sqlite3 -readonly /home/binzomah/app/shared/data/admin.sqlite "SELECT state, count(*) FROM notification_deliveries GROUP BY state;"`
+- Emergency stop of email: untick *Send email notifications* in the dashboard (or `systemctl stop binzomah-enquiry-notify.timer`).
+- Close the form in an emergency: untick *Accept enquiries from the website*; as a last resort, empty `NUXT_PUBLIC_CONTACT_FORM_ENDPOINT` and restart.

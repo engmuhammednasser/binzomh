@@ -1,84 +1,97 @@
-# Website contact form
+# Website contact form and enquiry notifications
 
-Status 2026-12-01: **code deployed and dormant**. Live release
-`20261201T121317Z-6f6b842ed7ec`. The public form still shows "not connected",
-`/api/contact` answers 404, and email notifications are **off**. Enabling
-either one needs your approval (see "Activation").
+Status 2026-12-01 15:30 UTC: **form OPEN, email notifications OFF.**
+Live release `20261201T152739Z-03443ea3dc3e` (commit `03443ea`). No
+recipient is configured: you add and verify recipients yourself in the
+dashboard, then switch notifications on.
 
-## What existed vs what was added
+## How it works
 
-| Part | Before | Now |
+1. A visitor submits the form → `POST /api/contact` validates the
+   submission and **always** stores it in the existing `enquiries` table.
+   It appears in **Dashboard → Enquiries**.
+2. Only if notifications are on: one row per enabled recipient is queued
+   in `notification_deliveries`, holding a snapshot of the address at that
+   moment. This happens in the same transaction as the enquiry.
+3. Every minute the mailer (`binzomah-enquiry-notify.timer`) sends one
+   separate email per queued row through the server's mail transport.
+   States:
+   - `pending`
+   - `accepted` (the mail server accepted the message; this is **not**
+     proof of inbox delivery)
+   - `retrying` (backoff 1, 5, 15, then 60 minutes)
+   - `failed` (after 5 attempts; an operator alert is sent)
+4. Email failure or switching notifications off never affects storage.
+
+## Dashboard: managing recipients
+
+URL: **https://binzomahcosmetics.com/en/admin/enquiry-settings** (Arabic:
+`/ar/admin/enquiry-settings`). Sign in first with the "Binzomah CMS"
+Basic Auth prompt (`cms-gate`), then the CMS owner login.
+
+1. **Add:** type the address under *Recipients* and choose **Add
+   recipient**. It is lower-cased and must be unique; at most 10.
+2. **Verify:** choose **Send test** on that recipient. The message is
+   queued and sent within about a minute. Check that inbox, including spam.
+   *Latest message* shows `Queued` and then `Accepted by mail server` (or
+   `Failed`, with a reason).
+3. **Turn on:** tick **Send email notifications**. From then on each new
+   website enquiry emails every enabled recipient separately.
+4. **Edit:** **Edit** → change the address → **Save**. **Disable or
+   enable:** the *Enabled* tick box. **Remove:** **Remove** → **Yes,
+   remove**.
+5. **Close the form** (for example during maintenance): untick *Accept
+   enquiries from the website*.
+6. In **Enquiries**, each website enquiry has an *Email notifications*
+   section: recipient, status, attempts, last attempt, acceptance time and a
+   safe error. **Retry** appears only for failed messages (at most 3 manual
+   retries per message).
+
+Changes take effect immediately: no restart, no redeployment, no file
+edits. Queued messages are never redirected. If an address is changed,
+disabled or removed after an enquiry was queued, that message is marked
+failed with an explanation, and nothing goes to the new address.
+
+## Where configuration lives
+
+| What | Where | Who changes it |
 |---|---|---|
-| Form (EN/AR) | Fields, honeypot `_gotcha`, client validation, sending state, double-submit guard, EN/AR success/error, `aria-live` | Unchanged design; also sends the page language. JSON to the site's own endpoint, FormData kept for external providers |
-| Endpoint | None (`NUXT_PUBLIC_CONTACT_FORM_ENDPOINT` empty) | `POST /api/contact`, dormant until the variable is `/api/contact` |
-| Storage | `enquiries` table (manual capture only) | Same table and type: website enquiries with `source`, `mobile`, `brand`, `locale` |
-| CMS Enquiries | List, search, filter, status, manual capture | Same module; detail shows mobile, brand, source and language; search by mobile; tag shows whether the form is connected |
-| Email | None | Outbox table `enquiry_notifications` + root-owned mailer (timer every minute), off until a recipient is set |
+| Form open/closed, notifications on/off, recipients | SQLite (`enquiry_settings`, `notification_recipients`) | Dashboard |
+| Endpoint wiring `NUXT_PUBLIC_CONTACT_FORM_ENDPOINT=/api/contact` | `production.env` (one-time, done) | Operator |
+| Sender, envelope, rate caps | `/home/binzomah/app/shared/config/enquiry-notify.conf` (root:binzomah 0640) | Operator |
+| Transport | Local exim (`sendmail`) → GoDaddy relay; no credentials stored | cPanel |
 
-## Security controls (all verified, see test results)
+## Limits
 
-| Control | Implementation |
+| Limit | Value |
 |---|---|
-| Origin | Exact match with `NUXT_ADMIN_ORIGIN`; cross-site fetch rejected |
-| Rate limits | Per client (address appended by Apache): 5 per 10 min and 20 per day; site-wide 300 per hour. Counters in the existing `attempts` table, hashed keys (no raw IPs stored) |
-| Spam | Honeypot (silently accepted, not stored); duplicate suppression (same content within 10 min stored once) |
-| Body | `application/json` only, streamed 16 KiB cap (Apache 1.1 MB cap in front) |
-| Fields | name ≤ 150, email ≤ 254 (strict address syntax), company ≤ 200, mobile (dialable 8–15 digits), brand ∈ known roster, message ≤ 5000; no control characters; no CR/LF/tab/U+2028/U+2029 in single-line fields; unknown fields ignored (no mass assignment) |
-| SQL | Prepared statements only |
-| XSS | Stored as data; the CMS renders with text interpolation (no `v-html`); verified that markup shows as text |
-| Email header injection | Recipient passed as a sendmail argument (no `-t`); visitor text only in base64 (subject and body); Reply-To only after re-validating the address |
-| Email flooding | Upstream rate limits + 30 notifications per hour + exim's 50 per hour account cap; excess waits, nothing is dropped |
-| Privacy | No public read route; CMS behind Basic Auth + session; mailer logs ids and counts only; no enquiry content in application logs |
-| Failure handling | Enquiry and outbox row written in one transaction before any email; mailer retries 5 times, then `failed` + operator alert; enquiry never lost |
-| WAF | ModSecurity/CRS unchanged and on. JSON bodies are not parsed into arguments by this ModSecurity setup, so the app's validation is the effective control for body content (tested) |
+| Submissions per client address | 5 per 10 min, 20 per day; site-wide 300 per hour |
+| Notifications | 40 per hour site-wide, 20 per hour per recipient (exim caps the account at 50); excess waits |
+| Test emails | 3 per 10 min per editor, 10 per day site-wide; only to a configured recipient chosen by id |
+| Manual retries | Failed messages only; 3 per message; 10 per hour per editor |
+| Recipients | 10 (`max_recipients`, not changeable from the API) |
+| Late messages | Enquiry notifications not sent within 24 h are marked failed (not sent late) |
 
-## Email delivery assessment
+## Email delivery (unchanged assessment)
 
-- Outbound mail goes through GoDaddy's relay `n1smtpout.europe.secureserver.net`
-  (exim smarthost, no SMTP AUTH). Unauthenticated SMTP from localhost is refused
-  (550), so the mailer uses cPanel's `sendmail` (setgid `mailtrap`), the same
-  path as PHP `mail()`, subject to exim's 50 per hour cap.
-- DNS (read-only check): `binzomahcosmetics.com` has **no SPF, no DKIM, no MX**,
-  and DMARC `p=quarantine` (relaxed). `server01.binzomahcosmetics.com` has
-  `v=spf1 include:secureserver.net -all`.
-- Sender design: envelope `binzomah@server01.binzomahcosmetics.com` (SPF pass
-  through the relay) with `From: website@binzomahcosmetics.com`. Relaxed DMARC
-  alignment (same organisational domain) should pass via SPF. **Not yet
-  proven against a real inbox**: the first real notification must be checked
-  (Authentication-Results, inbox vs spam).
-- Recommended (needs your approval; DNS change): add SPF for
-  `binzomahcosmetics.com` (`v=spf1 include:secureserver.net -all`, checked
-  against any other senders first) and a DKIM key. That makes delivery
-  independent of SPF on the hostname. MX/SPF/DKIM/DMARC were not changed.
-- The visitor's address is only ever `Reply-To`, never `From`.
-- The recipient is **not** assumed: the monitoring address is not used.
-
-## Activation (after your approval)
-
-1. Set the approved recipient (notifications turn on within a minute):
-   `sudo sed -i 's/^NOTIFY_TO=.*/NOTIFY_TO=<approved address>/' /home/binzomah/app/shared/config/enquiry-notify.conf`
-2. Connect the public form:
-   `sudo sed -i 's#^NUXT_PUBLIC_CONTACT_FORM_ENDPOINT=.*#NUXT_PUBLIC_CONTACT_FORM_ENDPOINT=/api/contact#' /home/binzomah/app/shared/config/production.env`
-   then `sudo systemctl restart binzomah-corporate`.
-3. Smoke test: submit a clearly marked enquiry on `/en/contact` and `/ar/contact`.
-   Confirm both appear in the CMS inbox with source "Website form", and that the
-   email arrives in the inbox (not spam) with Reply-To = the test address. Then
-   archive the test enquiries.
-
-Rollback: empty `NUXT_PUBLIC_CONTACT_FORM_ENDPOINT` and restart (the form goes
-back to "not connected"); empty `NOTIFY_TO` stops email. Stored enquiries stay.
+`binzomahcosmetics.com` has no SPF, DKIM or MX record; DMARC is
+`p=quarantine` (relaxed). The envelope sender
+`binzomah@server01.binzomahcosmetics.com` has SPF through the relay, and the
+visible sender is `website@binzomahcosmetics.com`, with the visitor only ever
+as `Reply-To`. Inbox placement must be confirmed with the first test email.
+SPF and DKIM for the apex domain are recommended but need DNS approval.
 
 ## Task tracking
 
 | Task | IMPLEMENTED | REVIEWED | VERIFIED |
 |---|---|---|---|
-| Audit of existing form, CMS, DB, email | ✅ | ✅ | ✅ |
-| Server-side validation and sanitisation | ✅ | ✅ | ✅ API tests + Apache |
-| SQLite persistence (existing table) + outbox (additive) | ✅ | ✅ | ✅ restart, rollback compatibility |
-| CMS integration (view, detail, search, filter, status) | ✅ | ✅ | ✅ browser E2E (AR, desktop + mobile) |
-| Rate limiting behind Apache, honeypot, duplicates, size limits | ✅ | ✅ | ✅ |
-| Header injection / SQLi / XSS prevention | ✅ | ✅ | ✅ |
-| Email outbox, retries, failure alert, flood cap | ✅ | ✅ | ✅ fake sendmail (Linux) + real exim local delivery |
-| Real external email delivery and inbox placement | ✅ | ✅ | ⬜ needs approved recipient |
-| Public activation of the form | ✅ procedure | ✅ | ⬜ needs approval |
-| SPF/DKIM for binzomahcosmetics.com | — | ✅ recommended | ⬜ DNS change needs approval |
+| Storage always first; existing table and inbox | ✅ | ✅ | ✅ API, browser, host |
+| Settings page (form switch, notification switch, recipients CRUD, test, latest status), EN/AR, RTL, mobile | ✅ | ✅ | ✅ browser + screenshots (EN/AR × desktop/mobile) |
+| SQLite-backed recipients; validation, duplicates, limit 10, audit | ✅ | ✅ | ✅ |
+| Per-recipient outbox: snapshot, independent states, backoff, bounded retries, no redirection, caps | ✅ | ✅ | ✅ mailer tests (Linux) |
+| Notification history and manual retry in the enquiry detail | ✅ | ✅ | ✅ |
+| Security: authorization, CSRF/Origin, injection, XSS, mass assignment, test and retry abuse | ✅ | ✅ | ✅ API tests + Apache checks |
+| Additive migration, rollback compatibility, pre-deploy backup | ✅ | ✅ | ✅ host |
+| Public form activation | ✅ | ✅ | ✅ 2026-12-01 15:29 UTC (audited as `deployment`) |
+| Real inbox delivery of notifications | ✅ | ✅ | ⬜ you: add a recipient, send a test |
+| SPF/DKIM for binzomahcosmetics.com | — | ✅ | ⬜ DNS approval |

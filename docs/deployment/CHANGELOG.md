@@ -71,3 +71,20 @@ READINESS added; tests under `deploy/server/tests/`.
 - Repo: `da07967` (feature), `6f6b842` (cross-spawn 7.1.2, critical advisory in build tooling, found by the audit gate; targeted update only). Later commit: mailer unit sandbox fix (setgid sendmail), timer `OnActiveSec`, test and comment updates (no functional app change).
 - Server: mailer installed (`/usr/local/lib/binzomah/enquiry-notify.mjs`, `binzomah-enquiry-notify.{service,timer}`, `enquiry-notify.conf` with empty NOTIFY_TO). Release `20261201T121317Z-6f6b842ed7ec` deployed through the CI gate (pre-deploy backup, candidate, Apache probe). New table `enquiry_notifications` (additive). Rollback to the previous release and forward verified.
 - Not changed: production.env (form still disconnected), DNS, ModSecurity, Apache.
+
+## 2026-12-01 15:30 UTC: dashboard-managed enquiries, form opened
+
+- Commit `03443ea` deployed through the CI gate (pre-deploy backup
+  `pre-deploy-20261201T152739Z-03443ea3dc3e.sqlite`). Additive tables:
+  enquiry_settings, notification_recipients, notification_deliveries,
+  settings_audit.
+- Mailer replaced (`/usr/local/lib/binzomah/enquiry-notify.mjs`); config
+  rewritten to transport/sender/caps only (backup
+  `/root/binzomah-config-backups/20261201T152710Z-mailer`).
+- `production.env`: `NUXT_PUBLIC_CONTACT_FORM_ENDPOINT=/api/contact` (one-time
+  wiring; backup under `/root/binzomah-config-backups/*-contact`). Form switched
+  on after the checks (audit actor "deployment"). Notifications OFF; no
+  recipients. Two controlled test enquiries were created and deleted by id.
+- Host checks `contact-activate.sh`: 44/45, where the single failure was a
+  test false positive (it matched the CSS class, not the notice); the check
+  was corrected and re-verified manually.

@@ -212,3 +212,23 @@ the key and the `production` environment approval accordingly.
 
 Attack probes on proxied paths (XSS, SQLi, path traversal, command
 injection) are still blocked with 403 after the exclusions.
+
+## Enquiry settings and notifications (2026-12-01)
+
+| Control | Implementation | Verified |
+|---|---|---|
+| Authorization | Every settings, recipient, test, retry and history endpoint calls `requireSession`; behind Apache Basic Auth too | 6 endpoints → 401 anonymous (API), and through Apache 401 without Basic Auth and 401 with Basic Auth but no CMS session |
+| CSRF and Origin | Mutations need the session CSRF token and the exact Origin | 403 on a wrong token or a foreign Origin |
+| Mass assignment | Explicit fields only; `maxRecipients`, ids and states cannot be set | Tested |
+| Recipient injection | Public submissions cannot supply recipients (the field is ignored); test email takes a recipient **id**, not an address | Tested (API and Apache) |
+| Header injection | Strict address syntax (no CR/LF, commas or angle brackets); the recipient is a sendmail argument; one message per recipient | Tested |
+| SQL injection | Prepared statements; the column names in the settings update come from a fixed list | By review + tests |
+| Stored XSS | Addresses and errors are rendered as text; errors come from a fixed vocabulary | Browser test |
+| Flooding | Test email 3/10 min per editor and 10/day site-wide; retry 10/h per editor and 3 per message; notifications 40/h site-wide and 20/h per recipient | Tested |
+| Duplicates | Unique (enquiry, recipient); accepted messages are never retried; stable Message-ID per delivery | Tested |
+| Personal data | The audit holds editor actions and recipient addresses only (no customer data); the mailer log has ids and counts only; test emails carry no customer data | Tested |
+| Rollback | Additive tables; the previous release serves with them present | Host test |
+
+Residual: a crash between `sendmail` accepting a message and the database
+update could re-send that one message (the same Message-ID lets clients
+de-duplicate). "Accepted" is transport acceptance only.
