@@ -1,0 +1,12 @@
+# /home/binzomah/app/shared/config/enquiry-notify.conf  (root:binzomah 0640)
+# Transport and sender only. WHO receives notifications is managed in the
+# dashboard (Enquiry settings) and stored in SQLite; there is no recipient here.
+#
+# Visible sender. binzomahcosmetics.com has no SPF/DKIM yet; DMARC (relaxed)
+# passes through SPF alignment of ENVELOPE_FROM's domain (server01.…, SPF
+# include:secureserver.net), which shares the organisational domain.
+NOTIFY_FROM=website@binzomahcosmetics.com
+ENVELOPE_FROM=binzomah@server01.binzomahcosmetics.com
+# Site-wide cap across all recipients (exim limits the account to 50/hour).
+MAX_PER_HOUR=40
+MAX_PER_RECIPIENT_PER_HOUR=20

@@ -10,6 +10,9 @@ const router = useRouter()
 const detail = useTemplateRef<{ focus: () => void }>('detail')
 
 useHead({ title: () => t('admin.enquiries.heading') })
+// The public form posts here when it is wired on the server and switched on in Enquiry settings.
+const { settings: enquirySettings } = useAdminEnquirySettings()
+const formConnected = computed(() => Boolean(enquirySettings.value?.formWired && enquirySettings.value?.formEnabled))
 
 // Query state makes overview shortcuts, reloads and browser history agree.
 // Unknown or repeated query values fall back to the unfiltered inbox.
@@ -23,7 +26,7 @@ const visible = computed(() => {
   const q = search.value.trim().toLowerCase()
   return enquiries.value.filter(item =>
     (filter.value === 'all' || item.status === filter.value)
-    && (!q || [item.name, item.email, item.company ?? '', item.message].some(text => text.toLowerCase().includes(q))),
+    && (!q || [item.name, item.email, item.company ?? '', item.mobile ?? '', item.message].some(text => text.toLowerCase().includes(q))),
   )
 })
 
@@ -65,8 +68,8 @@ async function backToList() {
       <template #actions>
         <span
           class="sample-tag"
-          :title="t('admin.enquiries.sampleNote')"
-        >{{ t('admin.enquiries.sampleTag') }}</span>
+          :title="t(formConnected ? 'admin.enquiries.formConnectedNote' : 'admin.enquiries.sampleNote')"
+        >{{ t(formConnected ? 'admin.enquiries.formConnectedTag' : 'admin.enquiries.sampleTag') }}</span>
       </template>
     </AdminPageHeader>
 

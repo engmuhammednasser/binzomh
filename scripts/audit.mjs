@@ -3,11 +3,26 @@ import { spawnSync } from 'node:child_process'
 // `npm audit --audit-level=high`, except for the advisories listed here.
 // Each entry names why it cannot ship a fix yet; remove it once one does.
 const allowed = {
-  // node-forge <=1.4.0, reached only through nuxt > nitropack > listhen,
-  // which uses it for the dev server's self-signed HTTPS certificate. It
-  // is not in the build output, and 1.4.0 is the latest release (checked
-  // 2026-10-25), so no lockfile change can clear it.
-  'GHSA-86w9-cpqp-85rv': 'node-forge, dev server only; no fixed release',
+  // vue-i18n 10.0.8 is pinned by @intlify/vue-i18n-extensions@8, the range
+  // @intlify/unplugin-vue-i18n 11.2.5 requires for its build-time SFC
+  // transform. Upgrading it is a breaking change left for later. The shipped
+  // runtime is vue-i18n 11.4.24 (patched); verified in .output/server on
+  // 2026-11-30. The project uses neither escapeParameter nor srcdoc.
+  'GHSA-83rm-6c8r-g728': 'vue-i18n 10.0.8, build-time only; runtime is patched 11.x',
+  // node-tar < 8 (advisories published 2026-12): reached only through
+  // nuxt > nitropack > @vercel/nft > @mapbox/node-pre-gyp@2.0.3 (latest),
+  // which requires tar ^7; tar 8 is ESM-only and cannot be forced in. nft
+  // uses node-pre-gyp only to *locate* native binaries while tracing our own
+  // source at build time: no archive is ever extracted, and no untrusted
+  // input reaches tar. tar is not in .output/server
+  // (tests/server-bundle.test.mjs fails if it ever is). Checked 2026-12-02.
+  ...Object.fromEntries([
+    'GHSA-25mm-r35j-6hgm', 'GHSA-3wwj-8j6r-q339', 'GHSA-4pf9-5fpx-xmr6', 'GHSA-6wwr-g865-f46r',
+    'GHSA-72fp-85cc-g945', 'GHSA-7c32-79xj-j3jp', 'GHSA-98v3-7xjr-fg83', 'GHSA-ffhw-4r4q-5cwv',
+    'GHSA-gvrf-jx37-rjv5', 'GHSA-hqgx-p3r3-2cfg', 'GHSA-jmj2-9c5q-vw73', 'GHSA-mhqm-9wj8-w7r4',
+    'GHSA-mpg7-vg3p-wc3m', 'GHSA-p96f-8xj2-g85p', 'GHSA-qv2w-fc3h-pm27', 'GHSA-rgjp-p5j7-w36x',
+    'GHSA-wpwg-r92p-fjjh',
+  ].map(id => [id, 'node-tar < 8, build-time tracing only (nft > node-pre-gyp locate); not shipped; no fixed release in range'])),
 }
 
 const result = spawnSync('npm audit --json', { shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })

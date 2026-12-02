@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { ContentStatus } from '~~/types/content'
 import type { EnquiryStatus } from '../../composables/useAdminEnquiries'
+import type { DeliveryView } from '~~/types/cms'
 
 /**
  * One pill for both vocabularies the admin shows: a content field's
  * approval state and an enquiry's inbox state. Each state carries a glyph
  * as well as a tone, so none is told apart by colour alone.
  */
-const props = defineProps<{ status: ContentStatus | EnquiryStatus }>()
+const props = defineProps<{ status: ContentStatus | EnquiryStatus | DeliveryView['state'] }>()
 
 const { t } = useI18n()
 
@@ -19,6 +20,11 @@ const meta = computed(() => {
     case 'missing': return { tone: 'quiet', glyph: '–', label: t('admin.status.missing') }
     case 'new': return { tone: 'strong', glyph: '●', label: t('admin.enquiries.new') }
     case 'replied': return { tone: 'positive', glyph: '✓', label: t('admin.enquiries.replied') }
+    // Email notification states. "accepted" = accepted by the mail server.
+    case 'pending': return { tone: 'neutral', glyph: '•', label: t('admin.delivery.pending') }
+    case 'accepted': return { tone: 'positive', glyph: '✓', label: t('admin.delivery.accepted') }
+    case 'retrying': return { tone: 'neutral', glyph: '↻', label: t('admin.delivery.retrying') }
+    case 'failed': return { tone: 'negative', glyph: '✕', label: t('admin.delivery.failed') }
     default: return { tone: 'quiet', glyph: '–', label: t('admin.enquiries.archived') }
   }
 })

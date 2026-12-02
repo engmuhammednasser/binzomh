@@ -1,11 +1,18 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
+/** Navigate and wait for hydration, so typed input is not wiped when Vue takes over. */
+async function visit(page: Page, url: string) {
+  await page.goto(url)
+  await page.waitForLoadState('networkidle')
+}
+
 async function signIn(page: Page) {
   const credentials = JSON.parse(readFileSync('.data/admin-browser-credentials.json', 'utf8'))
-  await page.goto('/en/admin/login')
+  await visit(page, '/en/admin/login')
   await page.locator('#login-email').fill(credentials.email)
   await page.locator('#login-password').fill(credentials.password)
+  await expect(page.locator('#login-email')).toHaveValue(credentials.email)
   await page.locator('button[type=submit]').click()
   await expect(page.locator('.admin')).toBeVisible()
 }
@@ -27,7 +34,7 @@ test('all dashboard pages render in English and Arabic without hydration errors 
     }
   }
   expect(errors).toEqual([])
-  await page.goto('/ar/admin')
+  await visit(page, '/ar/admin')
   await page.screenshot({ path: `.data/${info.project.name}-ar.png`, fullPage: true })
 })
 test('page copy survives navigation and reload; saving and publishing stay separate', async ({ page, context }) => {
@@ -74,7 +81,7 @@ test('page copy survives navigation and reload; saving and publishing stay separ
 })
 test('two tabs cannot overwrite each other; failed saves keep local input', async ({ page, context }) => {
   await signIn(page)
-  await page.goto('/en/admin/pages')
+  await visit(page, '/en/admin/pages')
   const other = await context.newPage()
   await other.goto('/en/admin/pages')
   const field = (page: Page) => page.getByRole('textbox', { name: 'Opening section — Main heading — English', exact: true })
@@ -93,7 +100,7 @@ test('two tabs cannot overwrite each other; failed saves keep local input', asyn
 })
 test('manual enquiry can be searched, marked replied and reopened after reload', async ({ page }) => {
   await signIn(page)
-  await page.goto('/en/admin/enquiries')
+  await visit(page, '/en/admin/enquiries')
   await page.getByRole('button', { name: 'Record an enquiry' }).click()
   await page.getByLabel('Contact name').fill('Browser QA contact')
   await page.locator('#capture-form').getByLabel('Email', { exact: true }).fill('qa@example.com')
@@ -111,13 +118,13 @@ test('manual enquiry can be searched, marked replied and reopened after reload',
 })
 test('contact editors share saved content; sign-out revokes access', async ({ page }) => {
   await signIn(page)
-  await page.goto('/en/admin/contact-info')
+  await visit(page, '/en/admin/contact-info')
   const address = page.locator('#contact-address-en')
   const original = await address.inputValue()
   await address.fill('Reviewed address, Riyadh')
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Draft saved')
-  await page.goto('/en/admin/pages?page=contact')
+  await visit(page, '/en/admin/pages?page=contact')
   await expect(page.getByRole('textbox', { name: 'Page details — Address — English', exact: true })).toHaveValue('Reviewed address, Riyadh')
   await page.getByRole('textbox', { name: 'Page details — Address — English', exact: true }).fill(original)
   // An unsaved marker on an off-screen page button must stay inside its scroll area.
@@ -126,13 +133,13 @@ test('contact editors share saved content; sign-out revokes access', async ({ pa
   await expect(page.getByRole('status')).toContainText('Draft saved')
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.locator('#login-email')).toBeVisible()
-  await page.goto('/en/admin/pages')
+  await visit(page, '/en/admin/pages')
   await expect(page).toHaveURL(/\/en\/admin\/login$/)
 })
 
 test('team and brand text edits remain in the shared draft after changing editors', async ({ page }) => {
   await signIn(page)
-  await page.goto('/en/admin/team')
+  await visit(page, '/en/admin/team')
   await page.locator('#team-members').getByRole('button', { name: /^Edit/ }).first().click()
   const editor = page.locator('#team-members .admin-editor')
   const name = editor.getByRole('textbox').first()
@@ -159,7 +166,7 @@ test('team and brand text edits remain in the shared draft after changing editor
 
 test('gallery upload, descriptions, ordering and removal survive saves', async ({ page }) => {
   await signIn(page)
-  await page.goto('/en/admin/pages?page=contact')
+  await visit(page, '/en/admin/pages?page=contact')
   await page.locator('.editor-tabs').getByRole('button', { name: /^Gallery/ }).click()
   const input = page.locator('.gallery input[type=file]')
   await input.setInputFiles(['public/images/home/about.webp', 'public/images/brands/hero.webp'])
@@ -183,7 +190,7 @@ test('gallery upload, descriptions, ordering and removal survive saves', async (
 
 test('media library uploads can replace a logo and a page image, and restoring survives saves', async ({ page }) => {
   await signIn(page)
-  await page.goto('/en/admin/media')
+  await visit(page, '/en/admin/media')
   const uploads = page.locator('.library__filters').getByRole('button', { name: /^Uploads/ })
   await uploads.click()
   const before = await page.locator('.library__grid > li').count()
@@ -210,7 +217,7 @@ test('media library uploads can replace a logo and a page image, and restoring s
   await expect(page.getByRole('status')).toContainText('Draft saved')
   await expect(zoa).not.toContainText('Replaced')
 
-  await page.goto('/en/admin/pages?page=about&tab=images')
+  await visit(page, '/en/admin/pages?page=about&tab=images')
   await page.getByRole('button', { name: 'Replace About — hero', exact: true }).click()
   await page.getByRole('button', { name: 'Choose from library', exact: true }).click()
   const photos = page.getByRole('dialog', { name: 'Choose an image for “About — hero”' })
@@ -227,7 +234,7 @@ test('media library uploads can replace a logo and a page image, and restoring s
 
 test('content sections, search, language view and change filters keep edits intact', async ({ page }, info) => {
   await signIn(page)
-  await page.goto('/en/admin/pages')
+  await visit(page, '/en/admin/pages')
   const heading = page.getByRole('textbox', { name: 'Opening section — Main heading — English', exact: true })
   const original = await heading.inputValue()
   await heading.fill('Focused editor draft')
@@ -255,7 +262,7 @@ test('content sections, search, language view and change filters keep edits inta
   await heading.fill(original)
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Draft saved')
-  await page.goto('/ar/admin/pages')
+  await visit(page, '/ar/admin/pages')
   await expect(page.locator('.copy-field textarea').first()).toHaveAttribute('lang', 'ar')
   await page.screenshot({ path: `.data/${info.project.name}-editor-ar.png`, fullPage: true })
 })
@@ -282,7 +289,7 @@ test('login shows field errors, rejected credentials and a successful retry in b
     if (request.url().endsWith('/api/admin/login')) attempts++
   })
   for (const locale of ['ar', 'en']) {
-    await page.goto(`/${locale}/admin/login`)
+    await visit(page, `/${locale}/admin/login`)
     const button = page.locator('button[type=submit]')
     const before = attempts
     await button.click()
@@ -308,7 +315,7 @@ test('login shows field errors, rejected credentials and a successful retry in b
 })
 
 test('login reports server failure and allows retry without clearing the password', async ({ page }) => {
-  await page.goto('/ar/admin/login')
+  await visit(page, '/ar/admin/login')
   await page.route('**/api/admin/login', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ statusCode: 503 }) }))
   await page.locator('#login-email').fill('qa@example.com')
   await page.locator('#login-password').fill('a-private-test-value')
@@ -316,4 +323,107 @@ test('login reports server failure and allows retry without clearing the passwor
   await expect(page.locator('#login-error')).toHaveText('تعذّر إكمال تسجيل الدخول. حدّث الصفحة وحاول مرة أخرى.')
   await expect(page.locator('#login-password')).toHaveValue('a-private-test-value')
   await expect(page.locator('button[type=submit]')).toBeEnabled()
+})
+
+test('a website contact form submission in Arabic reaches the enquiries inbox with its details', async ({ page }) => {
+  const marker = `QA-${Date.now()}-${test.info().project.name}`
+  await visit(page, '/ar/contact?brand=zoa')
+  await page.locator('#contact-name').fill(`سارة ${marker}`)
+  await page.locator('#contact-email').fill('sara.qa@example.test')
+  await page.locator('#contact-company').fill('صيدلية الاختبار')
+  await page.locator('#contact-mobile').fill('+966 55 123 4567')
+  await page.locator('#contact-message').fill('<b>نرغب</b> في التعاون — رسالة اختبار محلية.')
+  const send = page.locator('button[type="submit"]')
+  await send.click()
+  await expect(page.locator('.contact-form__status--sent')).toBeVisible()
+  await expect(page.locator('#contact-name')).toHaveValue('')
+  await signIn(page)
+  await visit(page, '/ar/admin/enquiries')
+  await expect(page.locator('.sample-tag')).toHaveText('نموذج الموقع متصل')
+  await page.getByRole('searchbox').fill(marker)
+  await page.locator('.inbox__scroll button').first().click()
+  const detail = page.locator('#enquiry-detail')
+  await expect(detail).toContainText(`سارة ${marker}`)
+  await expect(detail).toContainText('+966 55 123 4567')
+  await expect(detail).toContainText('Zoā')
+  await expect(detail).toContainText('نموذج الموقع (العربية)')
+  // Stored markup is shown as text, never rendered.
+  await expect(detail.locator('.detail__message')).toHaveText('<b>نرغب</b> في التعاون — رسالة اختبار محلية.')
+  await expect(detail.locator('.detail__message b')).toHaveCount(0)
+  // Search also matches the mobile number (back on the list: on phones the
+  // open enquiry replaces the list).
+  await visit(page, '/ar/admin/enquiries')
+  await page.getByRole('searchbox').fill('+966 55 123')
+  await expect(page.locator('.inbox__scroll button').first()).toContainText(marker)
+})
+
+test('enquiry settings: add, reject duplicate and invalid, edit, disable, test and remove a recipient', async ({ page }) => {
+  const tag = test.info().project.name
+  await signIn(page)
+  await visit(page, '/en/admin/enquiry-settings')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Enquiry settings')
+  await expect(page.getByRole('link', { name: 'Enquiry settings' })).toBeVisible()
+  const field = page.getByLabel('Recipient email address')
+  await field.fill(`Sales.${tag}@Example.test`)
+  await page.getByRole('button', { name: 'Add recipient' }).click()
+  await expect(page.getByRole('status')).toContainText('Recipient added.')
+  const row = page.locator('.recipient', { hasText: `sales.${tag}@example.test` })
+  await expect(row).toBeVisible()
+  await field.fill(`sales.${tag}@example.test`)
+  await page.getByRole('button', { name: 'Add recipient' }).click()
+  await expect(page.getByRole('alert')).toContainText('already a recipient')
+  await field.fill('a@b')
+  await page.getByRole('button', { name: 'Add recipient' }).click()
+  await expect(page.getByRole('alert')).toContainText('valid email address')
+  await row.getByRole('button', { name: 'Edit' }).click()
+  await page.getByLabel(`New address for sales.${tag}@example.test`).fill(`orders.${tag}@example.test`)
+  await row.getByRole('button', { name: 'Save' }).click()
+  const edited = page.locator('.recipient', { hasText: `orders.${tag}@example.test` })
+  await expect(edited).toBeVisible()
+  await edited.getByLabel(`Notifications for orders.${tag}@example.test`).uncheck()
+  await expect(page.getByRole('status')).toContainText('Recipient updated.')
+  await page.reload()
+  await expect(page.locator('.recipient', { hasText: `orders.${tag}@example.test` }).getByRole('checkbox')).not.toBeChecked()
+  await page.locator('.recipient', { hasText: `orders.${tag}@example.test` }).getByRole('button', { name: 'Send test' }).click()
+  await expect(page.getByRole('status')).toContainText(`Test queued for orders.${tag}@example.test`)
+  await expect(page.locator('.recipient', { hasText: `orders.${tag}@example.test` })).toContainText('Queued')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
+  const target = page.locator('.recipient', { hasText: `orders.${tag}@example.test` })
+  await target.getByRole('button', { name: 'Remove' }).click()
+  await target.getByRole('button', { name: 'Yes, remove' }).click()
+  await expect(page.getByRole('status')).toContainText('Recipient removed.')
+  await expect(page.locator('.recipient', { hasText: `orders.${tag}@example.test` })).toHaveCount(0)
+})
+
+test('Arabic: notifications on with a recipient; a website enquiry shows its queued notification in the detail', async ({ page }) => {
+  const tag = test.info().project.name
+  const marker = `NOTIFY-${Date.now()}-${tag}`
+  await signIn(page)
+  await visit(page, '/ar/admin/enquiry-settings')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('إعدادات الاستفسارات')
+  await page.getByLabel('البريد الإلكتروني للمستلم').fill(`team.${tag}@example.test`)
+  await page.getByRole('button', { name: 'إضافة مستلم' }).click()
+  await expect(page.getByRole('status')).toContainText('تمت إضافة المستلم.')
+  const notify = page.getByLabel('إرسال إشعارات البريد الإلكتروني')
+  if (!await notify.isChecked()) {
+    await notify.check()
+    await expect(page.getByRole('status')).toContainText('تم حفظ الإعدادات.')
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
+  await visit(page, '/ar/contact')
+  await page.locator('#contact-name').fill(`عميل ${marker}`)
+  await page.locator('#contact-email').fill('client.qa@example.test')
+  await page.locator('#contact-company').fill('شركة الاختبار')
+  await page.locator('#contact-mobile').fill('+966 55 765 4321')
+  await page.locator('button[type="submit"]').click()
+  await expect(page.locator('.contact-form__status--sent')).toBeVisible()
+  await visit(page, '/ar/admin/enquiries')
+  await page.getByRole('searchbox').fill(marker)
+  await page.locator('.inbox__scroll button').first().click()
+  const history = page.locator('#enquiry-detail .notifications')
+  await expect(history.getByRole('heading')).toHaveText('إشعارات البريد الإلكتروني')
+  const item = history.locator('.notification', { hasText: `team.${tag}@example.test` })
+  await expect(item).toContainText('في قائمة الانتظار')
+  await expect(item.getByRole('button', { name: 'إعادة المحاولة' })).toHaveCount(0)
 })

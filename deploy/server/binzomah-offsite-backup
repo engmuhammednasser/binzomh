@@ -1,0 +1,82 @@
+#!/bin/bash
+# Encrypted off-site copy of the newest CMS database backup to S3-compatible
+# object storage. PREPARED, NOT ENABLED: the provider is not chosen yet, and
+# no company data may leave the server until the owner approves.
+#
+#   binzomah-offsite-backup upload     encrypt the newest daily/weekly backup and upload it
+#   binzomah-offsite-backup selftest   encrypt + decrypt locally with a throwaway key (no network)
+#
+# Encryption is to an OpenPGP PUBLIC key whose private half stays offline with
+# the owner, so neither this server nor the storage provider can read backups.
+# Config: /etc/binzomah/offsite.conf (root:root 0600), KEY=value lines:
+#   S3_ENDPOINT=https://s3.<region>.<provider>   (no trailing slash; path-style URLs)
+#   S3_REGION=<region>
+#   S3_BUCKET=<bucket>
+#   S3_PREFIX=binzomah-corporate
+#   S3_ACCESS_KEY=<write-only key>     S3_SECRET_KEY=<secret>
+#   GPG_RECIPIENT_FILE=/etc/binzomah/offsite-recipient.asc
+# Use a key that can only PutObject into that prefix, and enable bucket
+# versioning/object lock so a compromised server cannot delete history.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+DEST=/home/binzomah/app/shared/backups
+CONF=/etc/binzomah/offsite.conf
+
+newest() {
+  find "$DEST" -maxdepth 1 -type f \( -name 'daily-*.sqlite' -o -name 'weekly-*.sqlite' \) -printf '%T@ %p\n' | sort -rn | head -n 1 | cut -d' ' -f2-
+}
+verify_local() { (cd "$DEST" && sha256sum -c --quiet "$(basename "$1").sha256"); }
+
+selftest() {
+  local f g out
+  f=$(newest); [ -n "$f" ] || { echo 'no local backup yet' >&2; exit 1; }
+  verify_local "$f"
+  g=$(mktemp -d); trap 'rm -rf -- "$g"' RETURN
+  export GNUPGHOME=$g
+  gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-gen-key 'offsite-selftest' ed25519 cert >/dev/null 2>&1
+  fpr=$(gpg --batch --list-keys --with-colons offsite-selftest | awk -F: '/^fpr/ {print $10; exit}')
+  gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-add-key "$fpr" cv25519 encr >/dev/null 2>&1
+  gpg --batch --armor --export offsite-selftest > "$g/pub.asc"
+  out=$g/$(basename "$f").gpg
+  gpg --batch --quiet --trust-model always --recipient-file "$g/pub.asc" --output "$out" --encrypt "$f"
+  if cmp -s <(gpg --batch --quiet --decrypt "$out" 2>/dev/null) "$f"; then
+    echo "selftest ok: $(basename "$f") -> $(stat -c %s "$out") encrypted bytes, decrypts to an identical copy"
+  else
+    echo 'selftest FAILED' >&2; exit 1
+  fi
+}
+
+upload() {
+  [ -f "$CONF" ] || { echo "$CONF missing: off-site backup not configured" >&2; exit 1; }
+  [ "$(stat -c '%U %a' "$CONF")" = 'root 600' ] || { echo "$CONF must be root-owned 0600" >&2; exit 1; }
+  local -A c=()
+  while IFS='=' read -r k v; do [[ $k =~ ^[A-Z0-9_]+$ ]] && c[$k]=$v; done < "$CONF"
+  for k in S3_ENDPOINT S3_REGION S3_BUCKET S3_PREFIX S3_ACCESS_KEY S3_SECRET_KEY GPG_RECIPIENT_FILE; do
+    [ -n "${c[$k]:-}" ] || { echo "$k missing in $CONF" >&2; exit 1; }
+  done
+  [[ ${c[S3_ENDPOINT]} =~ ^https:// ]] || { echo 'S3_ENDPOINT must be https' >&2; exit 1; }
+  local f tmp obj url sum
+  f=$(newest); [ -n "$f" ] || { echo 'no local backup to send' >&2; exit 1; }
+  verify_local "$f"
+  tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' RETURN
+  GNUPGHOME=$tmp gpg --batch --quiet --trust-model always --recipient-file "${c[GPG_RECIPIENT_FILE]}" \
+    --output "$tmp/payload.gpg" --encrypt "$f"
+  obj="${c[S3_PREFIX]}/$(hostname -s)/$(basename "$f").gpg"
+  url="${c[S3_ENDPOINT]}/${c[S3_BUCKET]}/$obj"
+  sum=$(sha256sum "$tmp/payload.gpg" | cut -d' ' -f1)
+  # Credentials go through a config on stdin, never on the command line (visible in ps).
+  printf 'user = "%s:%s"\n' "${c[S3_ACCESS_KEY]}" "${c[S3_SECRET_KEY]}" | curl -fsS --proto =https --retry 3 \
+    --aws-sigv4 "aws:amz:${c[S3_REGION]}:s3" -K - -H "x-amz-content-sha256: $sum" \
+    -T "$tmp/payload.gpg" "$url" -o /dev/null
+  printf 'user = "%s:%s"\n' "${c[S3_ACCESS_KEY]}" "${c[S3_SECRET_KEY]}" | curl -fsS --proto =https -I \
+    --aws-sigv4 "aws:amz:${c[S3_REGION]}:s3" -K - -H 'x-amz-content-sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' \
+    "$url" -o /dev/null
+  echo "off-site copy uploaded and verified: $obj ($(stat -c %s "$tmp/payload.gpg") bytes)"
+}
+
+case "${1:-}" in
+  upload) upload ;;
+  selftest) selftest ;;
+  *) echo 'usage: binzomah-offsite-backup upload|selftest' >&2; exit 2 ;;
+esac

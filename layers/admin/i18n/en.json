@@ -15,7 +15,8 @@
       "viewSite": "View site",
       "signOut": "Sign out",
       "contactInfo": "Contact details",
-      "media": "Media"
+      "media": "Media",
+      "enquirySettings": "Enquiry settings"
     },
     "status": {
       "approved": "Approved",
@@ -96,7 +97,27 @@
       "selectTitle": "No enquiry open",
       "noMatch": "No enquiries match your search.",
       "unread": "Unread",
-      "actions": "Enquiry actions"
+      "actions": "Enquiry actions",
+      "mobile": "Mobile",
+      "brand": "Brand",
+      "source": "Source",
+      "sourceWebsite": "Website form ({language})",
+      "sourceManual": "Recorded manually",
+      "formConnectedTag": "Website form connected",
+      "formConnectedNote": "Website enquiries arrive here automatically; manual entries are listed too.",
+      "notifications": {
+        "heading": "Email notifications",
+        "recipient": "Recipient",
+        "status": "Status",
+        "attempts": "Attempts",
+        "lastAttempt": "Last attempt",
+        "acceptedAt": "Accepted",
+        "retry": "Retry",
+        "retried": "Retry queued.",
+        "none": "No email notifications were queued for this enquiry (notifications off or no recipients).",
+        "failedLoad": "Could not load the notification history.",
+        "test": "Test"
+      }
     },
     "brands": {
       "heading": "Brands",
@@ -467,6 +488,71 @@
         "email": "Email",
         "hours": "Working hours"
       }
+    },
+    "enquirySettings": {
+      "heading": "Enquiry settings",
+      "intro": "Choose whether the website form is open and who is emailed about new enquiries.",
+      "form": {
+        "heading": "Website contact form",
+        "note": "When open, visitors can send enquiries from the Contact page. Every enquiry is saved here first.",
+        "notWired": "The website form is not connected on the server yet, so it cannot be opened here.",
+        "toggle": "Accept enquiries from the website"
+      },
+      "notify": {
+        "heading": "Email notifications",
+        "note": "When on, each enabled recipient gets a separate email for every new website enquiry. Enquiries are saved even if email fails.",
+        "toggle": "Send email notifications",
+        "noRecipients": "No enabled recipients: add or enable one below, then send a test."
+      },
+      "recipients": {
+        "heading": "Recipients",
+        "count": "{n} of {max}",
+        "addLabel": "Recipient email address",
+        "add": "Add recipient",
+        "email": "Email address",
+        "enabled": "Enabled",
+        "latest": "Latest message",
+        "actions": "Actions",
+        "edit": "Edit",
+        "save": "Save",
+        "cancel": "Cancel",
+        "test": "Send test",
+        "remove": "Remove",
+        "confirmRemove": "Remove {email}? Messages already sent are kept in the history.",
+        "confirm": "Yes, remove",
+        "empty": "No recipients yet.",
+        "never": "No messages yet",
+        "enabledLabel": "Notifications for {email}",
+        "editLabel": "New address for {email}"
+      },
+      "latest": {
+        "heading": "Latest delivery",
+        "none": "No notification has been sent yet.",
+        "week": "Last 7 days: {accepted} accepted by the mail server, {failed} failed, {waiting} waiting.",
+        "acceptedNote": "“Accepted” means the server’s mail system accepted the message. It does not confirm that it reached the inbox."
+      },
+      "notices": {
+        "saved": "Settings saved.",
+        "added": "Recipient added.",
+        "updated": "Recipient updated.",
+        "removed": "Recipient removed.",
+        "testQueued": "Test queued for {email}. It is usually sent within a minute; check that inbox, including spam."
+      },
+      "errors": {
+        "load": "Could not load the settings. Reload the page to try again.",
+        "generic": "The change was not saved. Try again.",
+        "invalidEmail": "Enter a valid email address.",
+        "duplicate": "This address is already a recipient.",
+        "limit": "The recipient limit has been reached.",
+        "tooMany": "Too many attempts. Wait a few minutes and try again.",
+        "notFound": "That recipient no longer exists. The list has been refreshed."
+      }
+    },
+    "delivery": {
+      "pending": "Queued",
+      "accepted": "Accepted by mail server",
+      "retrying": "Retrying",
+      "failed": "Failed"
     }
   }
 }

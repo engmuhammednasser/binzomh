@@ -22,9 +22,14 @@ export async function sendContactEnquiry(
   signal: AbortSignal,
   fetcher: typeof fetch = fetch,
 ) {
-  const response = await fetcher(endpoint, {
-    method: 'POST', body: data, headers: { Accept: 'application/json' }, signal,
-  })
+  // The site's own endpoint (a same-origin path) takes JSON, which the server
+  // reads with a streamed size limit and an exact content-type check, like the
+  // dashboard APIs. A third-party form service keeps receiving the FormData
+  // post it was configured for.
+  const sameOrigin = endpoint.startsWith('/') && !endpoint.startsWith('//')
+  const response = await fetcher(endpoint, sameOrigin
+    ? { method: 'POST', body: JSON.stringify(Object.fromEntries(data)), headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }, signal }
+    : { method: 'POST', body: data, headers: { Accept: 'application/json' }, signal })
   if (!response.ok || response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     throw new Error('Unexpected contact response')
   }

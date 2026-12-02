@@ -1,0 +1,248 @@
+#!/bin/bash
+# Release manager for the Binzomah corporate site. Root-owned, run via sudo:
+#   binzomah-deploy deploy     < release.tar.gz
+#   binzomah-deploy rollback
+#   binzomah-deploy status
+# It never evaluates anything from the tarball as root: the tarball is
+# validated, unpacked as data, and only ever executed as the app user.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+APP=/home/binzomah/app
+RUN_USER=binzomah
+SERVICE=binzomah-corporate
+ENV_FILE=$APP/shared/config/production.env
+NODE=/usr/bin/node
+LIVE_PORT=3100
+CANDIDATE_PORT=3101
+KEEP=5
+MAX_BYTES=$((300 * 1024 * 1024))           # compressed archive
+MAX_UNPACKED_BYTES=$((1024 * 1024 * 1024))  # sum of member sizes
+MAX_ENTRIES=20000
+PUBLIC_HOST=binzomahcosmetics.com
+PUBLIC_IP=92.205.109.37
+PROXY_INCLUDE=/etc/apache2/conf.d/userdata/ssl/2_4/binzomah/binzomahcosmetics.com/binzomah-proxy.conf
+WORK=/var/lib/binzomah-deploy
+ETC_APACHE=/etc/binzomah/apache
+
+log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >&2; logger -t binzomah-deploy -- "$*" 2>/dev/null || true; }
+die() { log "ERROR: $*"; exit 1; }
+
+install -d -m 0700 -o root -g root "$WORK"
+take_lock() {
+  exec 9>"$WORK/lock"
+  flock -n 9 || die 'another deploy or rollback is running'
+}
+TMP=''
+CANDIDATE_UNIT=''
+cleanup() {
+  [ -n "$CANDIDATE_UNIT" ] && systemctl stop "$CANDIDATE_UNIT" 2>/dev/null
+  [ -n "$TMP" ] && rm -rf -- "$TMP"
+  return 0
+}
+trap cleanup EXIT
+
+cd /
+# Trusted system tools (sqlite3, sha256sum) run as the app user directly.
+as_app() { setpriv --reuid="$RUN_USER" --regid="$RUN_USER" --init-groups --inh-caps=-all env -i PATH=/usr/bin:/bin HOME=/nonexistent "$@"; }
+# Code that comes from a release (the candidate server, its backup tool) is
+# untrusted until it is live: it runs in a transient systemd unit with the same
+# sandbox as the service, so it cannot see public_html, mail or other homes.
+SANDBOX=(
+  -p User="$RUN_USER" -p Group="$RUN_USER" -p UMask=0077 -p NoNewPrivileges=yes
+  -p PrivateTmp=yes -p PrivateDevices=yes -p ProtectSystem=strict -p ProtectHome=tmpfs
+  -p BindReadOnlyPaths="$APP" -p "BindPaths=$APP/shared/data $APP/shared/backups"
+  -p CapabilityBoundingSet= -p RestrictAddressFamilies="AF_INET AF_INET6 AF_UNIX AF_NETLINK"
+  -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectControlGroups=yes
+  -p RestrictSUIDSGID=yes -p LockPersonality=yes -p MemoryMax=768M -p TasksMax=64
+  -p WorkingDirectory=/ -p Environment=HOME=/nonexistent
+)
+link_target() { if [ -L "$1" ]; then readlink -f "$1"; fi; }
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
+app_env() { grep -E '^[A-Z_][A-Z0-9_]*=' "$ENV_FILE"; }
+
+PUBLIC_PATHS='/en /ar /en/brands /ar/contact /api/content /sitemap.xml /robots.txt'
+probe() { # probe <base-url> <paths> [extra curl args]; each must answer 2xx
+  local base=$1 paths=$2 path
+  shift 2
+  for path in $paths; do
+    curl -fsS --max-time 15 -o /dev/null "$@" "$base$path" || { log "probe failed: $base$path"; return 1; }
+  done
+}
+probe_apache() { # through TLS + Apache + ModSecurity, as a visitor would arrive
+  local mode=$ETC_APACHE/site-mode.conf token cfg rc=0 code
+  cfg=$(mktemp "$WORK/probe.XXXXXX")
+  if ! grep -qx 'Define BINZ_LIVE' "$mode" 2>/dev/null; then
+    # Preview mode: present the preview cookie (from the root-only mode file; never on argv).
+    token=$(sed -n 's/^Define BINZ_PREVIEW_TOKEN \([0-9a-f]\{64\}\)$/\1/p' "$mode")
+    [ -n "$token" ] || { rm -f "$cfg"; log "no preview token in $mode"; return 1; }
+    printf 'cookie = "binz_preview=%s"\n' "$token" > "$cfg"
+  fi
+  probe "https://$PUBLIC_HOST" "$PUBLIC_PATHS" --resolve "$PUBLIC_HOST:443:$PUBLIC_IP" -K "$cfg" || rc=1
+  # The CMS must stay behind Apache Basic Auth.
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --resolve "$PUBLIC_HOST:443:$PUBLIC_IP" -K "$cfg" "https://$PUBLIC_HOST/api/admin/session")
+  [ "$code" = 401 ] || { log "probe failed: /api/admin/session via Apache returned $code, expected 401"; rc=1; }
+  rm -f "$cfg"
+  return $rc
+}
+wait_up() {
+  local i
+  for i in $(seq 1 60); do
+    curl -fs --max-time 2 -o /dev/null "$1" && return 0
+    sleep 0.5
+  done
+  return 1
+}
+probe_live() {
+  wait_up "http://127.0.0.1:$LIVE_PORT/en" || return 1
+  probe "http://127.0.0.1:$LIVE_PORT" "$PUBLIC_PATHS /en/admin/login" || return 1
+  if [ -f "$PROXY_INCLUDE" ]; then probe_apache || return 1; fi
+}
+
+backup_db() { # backup_db <label> <release-dir>
+  local db dest
+  db=$(env_value NUXT_ADMIN_DB_PATH)
+  [ -n "$db" ] || die "NUXT_ADMIN_DB_PATH missing from $ENV_FILE"
+  if [ ! -f "$db" ]; then log "no database yet at $db; nothing to back up"; return 0; fi
+  dest=$APP/shared/backups/$1.sqlite
+  systemd-run --quiet --wait --collect --pipe --unit="binzomah-predeploy-backup-$$" "${SANDBOX[@]}" \
+    --setenv=NUXT_ADMIN_DB_PATH="$db" "$NODE" "$2/tools/scripts/admin-backup.mjs" "$dest" >/dev/null 9>&- \
+    || die "pre-deploy backup failed: $dest"
+  # Make the copy a single self-contained file (no -wal/-shm companions).
+  as_app sqlite3 "$dest" 'PRAGMA journal_mode=DELETE;' >/dev/null
+  [ "$(as_app sqlite3 -readonly "$dest" 'PRAGMA integrity_check;')" = ok ] || die "backup failed integrity check: $dest"
+  as_app sh -c 'cd "$1" && sha256sum "$2" > "$2.sha256"' _ "$(dirname "$dest")" "$(basename "$dest")"
+  log "database backup written: $dest"
+}
+
+switch_to() { # atomic symlink swap
+  ln -sfn "$1" "$APP/.current.new"
+  mv -T "$APP/.current.new" "$APP/current"
+}
+
+restart_and_check() {
+  # Planned restarts must not count towards the crash-loop StartLimitBurst.
+  systemctl reset-failed "$SERVICE" 2>/dev/null || true
+  systemctl restart "$SERVICE"
+  probe_live
+}
+
+candidate_check() { # run the unpacked release on a spare loopback port before it goes live
+  local dir=$1 ok=0 v
+  local -a setenv=()
+  while IFS= read -r v; do setenv+=(--setenv="$v"); done < <(app_env)
+  CANDIDATE_UNIT=binzomah-candidate-$$
+  systemd-run --quiet --collect --unit="$CANDIDATE_UNIT" "${SANDBOX[@]}" "${setenv[@]}" \
+    --setenv=NITRO_HOST=127.0.0.1 --setenv=NITRO_PORT=$CANDIDATE_PORT --setenv=NODE_OPTIONS=--max-old-space-size=384 \
+    "$NODE" "$dir/.output/server/index.mjs" 9>&- || return 1
+  if wait_up "http://127.0.0.1:$CANDIDATE_PORT/en" && probe "http://127.0.0.1:$CANDIDATE_PORT" "$PUBLIC_PATHS /en/admin/login"; then ok=1; fi
+  [ "$ok" = 1 ] || journalctl -u "$CANDIDATE_UNIT" -n 40 --no-pager -o cat >&2
+  systemctl stop "$CANDIDATE_UNIT" 2>/dev/null || true
+  CANDIDATE_UNIT=''
+  [ "$ok" = 1 ]
+}
+
+prune() {
+  local current previous dir
+  current=$(link_target "$APP/current")
+  previous=$(link_target "$APP/.previous")
+  ls -1dt "$APP"/releases/*/ 2>/dev/null | sed 's:/$::' | tail -n +$((KEEP + 1)) | while read -r dir; do
+    [ "$dir" = "$current" ] || [ "$dir" = "$previous" ] || { rm -rf --one-file-system -- "$dir"; log "pruned $dir"; }
+  done
+}
+
+deploy() {
+  local tmp archive bytes commit name dir previous
+  TMP=$(mktemp -d "$WORK/incoming.XXXXXX")
+  tmp=$TMP
+  archive=$tmp/release.tar.gz
+  head -c $((MAX_BYTES + 1)) > "$archive"
+  bytes=$(stat -c %s "$archive")
+  [ "$bytes" -gt 0 ] && [ "$bytes" -le "$MAX_BYTES" ] || die "release archive empty or larger than $MAX_BYTES bytes"
+
+  # The archive is untrusted data. Validate it completely before anything is
+  # written outside $tmp. Listings use escape quoting, so a newline or other
+  # control character in a member name shows up as a backslash sequence and is
+  # rejected by the name allowlist below instead of splitting a line.
+  gzip -t "$archive" 2>/dev/null || die 'release archive is not valid gzip'
+  tar --quoting-style=escape -tzvf "$archive" > "$tmp/listing" 2>/dev/null || die 'release archive is not a valid tar'
+  tar --quoting-style=escape -tzf "$archive" > "$tmp/names" 2>/dev/null || die 'release archive is not a valid tar'
+  # Types: regular files and directories only (no symlinks, hard links, devices, FIFOs).
+  if grep -qvE '^[-d]' "$tmp/listing"; then die 'release archive contains links or special files'; fi
+  # Names: conservative character set, relative, no "." or ".." components,
+  # and only the three expected top-level entries.
+  if grep -qvE '^[A-Za-z0-9._@+/-]+$' "$tmp/names"; then die 'release archive contains disallowed characters in names'; fi
+  if grep -qE '(^/|//|(^|/)\.\.?(/|$))' "$tmp/names"; then die 'release archive contains unsafe paths'; fi
+  if grep -qvE '^(RELEASE|\.output(/.*)?|tools(/.*)?)$' "$tmp/names"; then die 'release archive contains unexpected top-level entries'; fi
+  # Decompression bomb guard: entry count and total uncompressed size.
+  [ "$(wc -l < "$tmp/names")" -le "$MAX_ENTRIES" ] || die "release archive has more than $MAX_ENTRIES entries"
+  [ "$(awk '{ s += $3 } END { printf "%d", s }' "$tmp/listing")" -le "$MAX_UNPACKED_BYTES" ] || die "release archive unpacks to more than $MAX_UNPACKED_BYTES bytes"
+  for required in RELEASE .output/server/index.mjs tools/scripts/admin-backup.mjs tools/scripts/admin-account.mjs; do
+    grep -qxF "$required" "$tmp/names" || die "release archive lacks $required"
+  done
+
+  commit=$(tar -xzOf "$archive" RELEASE 2>/dev/null | sed -n 's/^commit=\([0-9a-f]\{40\}\)$/\1/p')
+  [ -n "$commit" ] || die 'RELEASE must contain commit=<40 hex chars>'
+  name=$(date -u +%Y%m%dT%H%M%SZ)-${commit:0:12}
+  dir=$APP/releases/$name
+
+  install -d -m 0750 -o root -g "$RUN_USER" "$dir.partial"
+  tar -xzf "$archive" -C "$dir.partial" --no-same-owner --no-same-permissions --no-overwrite-dir
+  chown -R root:"$RUN_USER" "$dir.partial"
+  chmod -R u=rwX,g=rX,o= "$dir.partial"
+  mv -T "$dir.partial" "$dir"
+  log "unpacked $name"
+
+  backup_db "pre-deploy-$name" "$dir"
+  candidate_check "$dir" || { rm -rf -- "$dir"; die "candidate $name failed its checks; live release unchanged"; }
+  log "candidate $name passed"
+
+  previous=$(link_target "$APP/current")
+  switch_to "$dir"
+  if restart_and_check; then
+    [ -n "$previous" ] && [ "$previous" != "$dir" ] && ln -sfn "$previous" "$APP/.previous"
+    log "live: $name"
+    prune
+    return 0
+  fi
+  log "live checks failed for $name; rolling back"
+  if [ -n "$previous" ] && [ -d "$previous" ]; then
+    switch_to "$previous"
+    restart_and_check || die "rollback to $(basename "$previous") also failed its checks"
+    die "deploy of $name failed; rolled back to $(basename "$previous")"
+  fi
+  die "deploy of $name failed and there is no previous release"
+}
+
+rollback() {
+  local current previous
+  current=$(link_target "$APP/current")
+  previous=$(link_target "$APP/.previous")
+  [ -n "$previous" ] && [ -d "$previous" ] && [ "$previous" != "$current" ] || die 'no previous release to roll back to'
+  switch_to "$previous"
+  if restart_and_check; then
+    ln -sfn "$current" "$APP/.previous"
+    log "rolled back to $(basename "$previous")"
+    return 0
+  fi
+  switch_to "$current"
+  restart_and_check || true
+  die "rollback target $(basename "$previous") failed its checks; restored $(basename "$current")"
+}
+
+status() {
+  c=$(link_target "$APP/current"); p=$(link_target "$APP/.previous")
+  echo "current:  $(basename "${c:-none}")"
+  echo "previous: $(basename "${p:-none}")"
+  echo "service:  $(systemctl is-active "$SERVICE" || true)"
+  echo "releases:"
+  ls -1t "$APP/releases" 2>/dev/null | sed 's/^/  /'
+}
+
+case "${1:-}" in
+  deploy) take_lock; deploy ;;
+  rollback) take_lock; rollback ;;
+  status) status ;;
+  *) echo 'usage: binzomah-deploy deploy|rollback|status' >&2; exit 2 ;;
+esac

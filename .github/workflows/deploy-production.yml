@@ -1,0 +1,112 @@
+name: Deploy production (binzomahcosmetics.com)
+
+# Manual only (no push/PR trigger), so forks and pull requests can never reach
+# this workflow or its secrets. Production secrets live in the `production`
+# environment, which requires a reviewer's approval before the deploy job may
+# read them. Builds in AlmaLinux 9 + Node 24 so native packages (sharp) match
+# the server; the server's restricted gate does the backup, candidate check,
+# atomic switch, smoke test and automatic rollback.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: deploy or rollback
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+
+permissions: {}
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: inputs.action == 'deploy' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    container:
+      # almalinux:9, pinned by digest (update deliberately)
+      image: almalinux@sha256:02df05719ef287ebd0df0a1eedb9172a00bd70703aed7b25660e426b8e0d6047
+    steps:
+      - name: Install Node.js 24 (AppStream, same stream as the server)
+        run: |
+          dnf -y -q module enable nodejs:24
+          dnf -y -q install nodejs npm git tar gzip findutils
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Audit, lint, typecheck, test, build release
+        run: bash deploy/build/build-release.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/release" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          retention-days: 30
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    if: inputs.action == 'deploy'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: https://binzomahcosmetics.com
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ github.sha }}
+          path: release
+      - name: Verify checksum
+        run: cd release && sha256sum -c "binzomah-${GITHUB_SHA}.tar.gz.sha256"
+      - name: Configure SSH (pinned host key, deploy-only key)
+        env:
+          DEPLOY_KEY: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy (backup, candidate check, atomic switch, smoke test, auto-rollback)
+        env:
+          HOST: ${{ vars.PRODUCTION_HOST }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "binzdeploy@${HOST}" deploy < "release/binzomah-${GITHUB_SHA}.tar.gz"
+      - name: Status
+        if: always()
+        env:
+          HOST: ${{ vars.PRODUCTION_HOST }}
+        run: ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes "binzdeploy@${HOST}" status
+      - name: Remove key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
+
+  rollback:
+    if: inputs.action == 'rollback'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: https://binzomahcosmetics.com
+    steps:
+      - name: Configure SSH
+        env:
+          DEPLOY_KEY: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Roll back to the previous release
+        env:
+          HOST: ${{ vars.PRODUCTION_HOST }}
+        run: ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes "binzdeploy@${HOST}" rollback
+      - name: Remove key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

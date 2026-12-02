@@ -17,6 +17,25 @@ export function openDatabase(path: string) {
     CREATE TABLE IF NOT EXISTS revisions (id INTEGER PRIMARY KEY, draft TEXT NOT NULL, action TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS enquiries (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS media (name TEXT PRIMARY KEY, data BLOB NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL);
+    -- First outbox (one row per enquiry, single env-configured recipient).
+    -- Superseded by notification_deliveries; kept so a rollback to the
+    -- release that wrote it still works and its rows are preserved.
+    CREATE TABLE IF NOT EXISTS enquiry_notifications (id TEXT PRIMARY KEY REFERENCES enquiries(id) ON DELETE CASCADE, state TEXT NOT NULL CHECK(state IN ('pending','sent','failed','skipped')), attempts INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+    -- Enquiry settings managed in the dashboard (single row). Both switches
+    -- start off; nothing is public or emailed until an editor turns it on.
+    CREATE TABLE IF NOT EXISTS enquiry_settings (id INTEGER PRIMARY KEY CHECK(id=1), form_enabled INTEGER NOT NULL DEFAULT 0 CHECK(form_enabled IN (0,1)), notify_enabled INTEGER NOT NULL DEFAULT 0 CHECK(notify_enabled IN (0,1)), max_recipients INTEGER NOT NULL DEFAULT 10, updated INTEGER NOT NULL DEFAULT 0);
+    INSERT OR IGNORE INTO enquiry_settings(id) VALUES(1);
+    CREATE TABLE IF NOT EXISTS notification_recipients (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)), created INTEGER NOT NULL, updated INTEGER NOT NULL);
+    -- One row per message per recipient. "recipient" is the address captured
+    -- when the enquiry arrived (snapshot); later settings changes never
+    -- redirect it. "accepted" means the local mail transport accepted the
+    -- message, not that it reached an inbox.
+    CREATE TABLE IF NOT EXISTS notification_deliveries (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('enquiry','test')), enquiry_id TEXT REFERENCES enquiries(id) ON DELETE CASCADE, recipient_id TEXT, recipient TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','accepted','retrying','failed')), attempts INTEGER NOT NULL DEFAULT 0, round_attempts INTEGER NOT NULL DEFAULT 0, manual_retries INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL, last_attempt INTEGER, accepted_at INTEGER, error TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+    CREATE UNIQUE INDEX IF NOT EXISTS notification_deliveries_once ON notification_deliveries(enquiry_id, recipient COLLATE NOCASE) WHERE kind='enquiry';
+    CREATE INDEX IF NOT EXISTS notification_deliveries_due ON notification_deliveries(state, next_attempt);
+    CREATE INDEX IF NOT EXISTS notification_deliveries_enquiry ON notification_deliveries(enquiry_id);
+    -- Who changed which enquiry setting, when. No secrets, no customer data.
+    CREATE TABLE IF NOT EXISTS settings_audit (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
   `)
   return db
 }

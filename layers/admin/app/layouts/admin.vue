@@ -7,6 +7,8 @@ const { t } = useI18n()
 const { load } = useAdminWorkspace()
 await load()
 await useAdminEnquiries().refresh()
+// Whether the website form is open (shown on the inbox and overview).
+await useAdminEnquirySettings().refresh()
 
 useHead({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] })
 </script>

@@ -1,0 +1,73 @@
+name: CI
+
+# Quality gate for every pull request and every change on main. It only
+# checks; it publishes nothing. (It replaces the former GitHub Pages
+# workflow: binzomahcosmetics.com is the only public copy of the site, and
+# production is deployed by "Deploy production" after an approval.)
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # npm audit --audit-level=high, minus the advisories listed (with the
+      # reason) in scripts/audit.mjs.
+      - run: node scripts/audit.mjs
+      - run: npm run lint
+      - run: npm run typecheck
+      # The SSR tests boot .output/server, which only `nuxt build` produces.
+      - run: npm run build
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - name: SSR in desktop and mobile browsers
+        run: npm run test:browser
+      # The static build stays supported (a fallback with no CMS); test it at
+      # the domain root, with the contact form disconnected as in a static host.
+      - name: Generate static site
+        env:
+          NUXT_PUBLIC_SITE_URL: https://binzomahcosmetics.com
+          NUXT_PUBLIC_I18N_BASE_URL: https://binzomahcosmetics.com
+          NITRO_PRERENDER_CONCURRENCY: 1
+        run: npm run generate
+      - name: Test the generated site
+        env:
+          E2E_STATIC: '1'
+          E2E_BASE_PATH: /
+        run: |
+          npm run test:static
+          npm run test:browser
+
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:admin
+      - run: npm run test:admin
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:admin:browser

@@ -207,3 +207,29 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
     for (const file of [path, `${path}-wal`, `${path}-shm`]) await unlink(file).catch(() => {})
   }
 })
+
+test('login throttle keys on the proxy-appended client address only when a proxy is trusted', { timeout: 60000 }, async () => {
+  const path = resolve(`.data/admin-proxy-${randomUUID()}.sqlite`)
+  const db = openDatabase(path)
+  const password = randomUUID() + randomUUID()
+  db.prepare('INSERT INTO users VALUES(?,?)').run('owner@example.com', await hashPassword(password))
+  db.close()
+  const server = await startServer(undefined, { NUXT_ADMIN_ENABLED: 'true', NUXT_ADMIN_DB_PATH: path, NUXT_ADMIN_SECURE_COOKIES: 'false', NUXT_ADMIN_TRUST_PROXY: 'true' })
+  const login = (forwardedFor, secret = 'wrong') => fetch(`${server.base}/api/admin/login`, {
+    method: 'POST',
+    headers: { 'origin': server.base, 'content-type': 'application/json', 'x-forwarded-for': forwardedFor },
+    body: JSON.stringify({ email: 'owner@example.com', password: secret }),
+  })
+  try {
+    // An attacker rotates a forged left-hand entry; the proxy-appended last entry stays theirs.
+    for (let n = 0; n < 8; n++) assert.equal((await login(`10.0.0.${n}, 203.0.113.5`)).status, 401)
+    assert.equal((await login('9.9.9.9, 203.0.113.5')).status, 429)
+    assert.equal((await login('203.0.113.5', password)).status, 429)
+    // The owner, arriving from a different client address, is not locked out.
+    assert.equal((await login('198.51.100.7', password)).status, 200)
+  }
+  finally {
+    await server.stop()
+    for (const file of [path, `${path}-wal`, `${path}-shm`]) await unlink(file).catch(() => {})
+  }
+})

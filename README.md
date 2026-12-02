@@ -41,8 +41,9 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The GitHub Pages workflow runs these checks, generates the static site, then
-repeats the applicable browser tests against the generated deployment path.
+The CI workflow (`.github/workflows/ci.yml`) runs these checks on every pull
+request and push to `main`, generates the static site, then repeats the
+applicable browser tests against it. It publishes nothing.
 Browser tests cover desktop/mobile, EN/AR, hydration, navigation, motion and
 contact failures using an intercepted local endpoint. They never send real mail.
 Traces and screenshots from failures are saved under `test-results/` (ignored).
@@ -60,11 +61,18 @@ In PowerShell, set these with `$env:E2E_STATIC='1'` and
 The static tests currently require the contact endpoint to remain unset, as
 requested by the owner; update that assertion when a provider is approved.
 
-Pushing to `main` generates and publishes the site to GitHub Pages
-(`.github/workflows/deploy-pages.yml`). The contact form's endpoint is
-read from the repository variable `CONTACT_FORM_ENDPOINT` at generate time
-and baked into the HTML — see `.env.example`.
-Keep it unset until a provider is approved. Success requires HTTP 2xx,
+## Production
+
+The live site, https://binzomahcosmetics.com, runs the Node build with the
+dashboard on the VPS. It is deployed only by the "Deploy production" workflow
+(`.github/workflows/deploy-pages.yml` is gone: no GitHub Pages copy is
+published), from `main` or a `v*` tag, after approval in the `production`
+environment. See `docs/deployment/GITHUB-SETUP.md` and
+`docs/deployment/OPERATIONS-RUNBOOK.md`.
+
+For a static build, the contact form's endpoint comes from
+`NUXT_PUBLIC_CONTACT_FORM_ENDPOINT` at generate time and is baked into the
+HTML (see `.env.example`). Success requires HTTP 2xx,
 `application/json`, and explicit `{ "ok": true }`. Providers using
 `{ "success": true }` need `CONTACT_FORM_SUCCESS_FIELD=success` too.
 Empty/ambiguous replies never clear the form. See `docs/deployment-assumptions.md`
@@ -95,4 +103,4 @@ project.
 
 ## Authenticated content dashboard
 
-The Node dashboard supports durable drafts, private preview, publication, image uploads, revision restore and enquiry tracking. See [dashboard setup and deployment](layers/admin/README.md). Create the owner with `npm run admin:account -- --email=owner@example.com`, then use `npm run dev` and `/ar/admin/login`. Production uses `npm run build:admin` with HTTPS and a persistent SQLite volume. The normal GitHub Pages build still excludes the dashboard; its static files do not receive database publications.
+The Node dashboard supports durable drafts, private preview, publication, image uploads, revision restore and enquiry tracking. See [dashboard setup and deployment](layers/admin/README.md). Create the owner with `npm run admin:account -- --email=owner@example.com`, then use `npm run dev` and `/ar/admin/login`. Production uses `npm run build:admin` with HTTPS and a persistent SQLite volume. The static build (`npm run generate`) excludes the dashboard; its files do not receive database publications.

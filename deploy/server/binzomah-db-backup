@@ -1,0 +1,41 @@
+#!/bin/bash
+# Daily consistent SQLite backup for the CMS (runs as the app user via systemd).
+# Uses SQLite's online backup API through the release's admin-backup tool, so
+# WAL content is included; never copies the live file.
+set -euo pipefail
+umask 077
+APP=/home/binzomah/app
+DEST=$APP/shared/backups
+DB=$(sed -n 's/^NUXT_ADMIN_DB_PATH=//p' "$APP/shared/config/production.env" | tail -n 1)
+MAX_BACKUP_BYTES=$((4 * 1024 * 1024 * 1024))
+MAX_DISK_PERCENT=85
+
+[ -n "$DB" ] || { echo 'NUXT_ADMIN_DB_PATH is not configured' >&2; exit 1; }
+[ -f "$DB" ] || { echo "no database at $DB" >&2; exit 1; }
+
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+kind=daily
+[ "$(date -u +%u)" = 7 ] && kind=weekly
+out=$DEST/$kind-$stamp.sqlite
+NUXT_ADMIN_DB_PATH=$DB /usr/bin/node "$APP/current/tools/scripts/admin-backup.mjs" "$out" >/dev/null
+# Make the copy a single self-contained file (no -wal/-shm companions).
+sqlite3 "$out" 'PRAGMA journal_mode=DELETE;' >/dev/null
+result=$(sqlite3 -readonly "$out" 'PRAGMA integrity_check;')
+[ "$result" = ok ] || { echo "integrity check failed for $out: $result" >&2; exit 1; }
+(cd "$DEST" && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
+echo "backup ok: $out ($(stat -c %s "$out") bytes)"
+
+# Retention: 14 daily, 8 weekly, 10 pre-deploy.
+prune() { # prune <prefix> <keep>; newest first, tolerant of no matches
+  find "$DEST" -maxdepth 1 -type f -name "$1-*.sqlite" -printf '%T@ %p\n' | sort -rn | tail -n +$(($2 + 1)) | cut -d' ' -f2- |
+    while read -r f; do rm -f -- "$f" "$f.sha256"; done
+}
+prune daily 14
+prune weekly 8
+prune pre-deploy 10
+
+used=$(du -sb "$DEST" | cut -f1)
+disk=$(df --output=pcent "$DEST" | tail -n 1 | tr -dc 0-9)
+echo "backup storage: $used bytes; filesystem ${disk}% used"
+[ "$used" -le "$MAX_BACKUP_BYTES" ] || { echo "backup storage above $MAX_BACKUP_BYTES bytes" >&2; exit 1; }
+[ "$disk" -le "$MAX_DISK_PERCENT" ] || { echo "filesystem above ${MAX_DISK_PERCENT}%" >&2; exit 1; }

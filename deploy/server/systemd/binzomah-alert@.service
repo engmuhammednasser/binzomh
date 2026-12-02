@@ -1,0 +1,6 @@
+[Unit]
+Description=Mail an alert that %i failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/binzomah-alert %i

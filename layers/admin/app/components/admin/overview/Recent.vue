@@ -3,6 +3,8 @@
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const { enquiries } = useAdminEnquiries()
+const { settings: enquirySettings } = useAdminEnquirySettings()
+const formConnected = computed(() => Boolean(enquirySettings.value?.formWired && enquirySettings.value?.formEnabled))
 
 const recent = computed(() => [...enquiries.value]
   .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
@@ -76,7 +78,7 @@ const recent = computed(() => [...enquiries.value]
         class="recent__dot"
         aria-hidden="true"
       />
-      {{ t('admin.enquiries.sampleNote') }}
+      {{ t(formConnected ? 'admin.enquiries.formConnectedNote' : 'admin.enquiries.sampleNote') }}
     </div>
   </section>
 </template>
