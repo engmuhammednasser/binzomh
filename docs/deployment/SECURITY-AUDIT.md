@@ -232,3 +232,8 @@ injection) are still blocked with 403 after the exclusions.
 Residual: a crash between `sendmail` accepting a message and the database
 update could re-send that one message (the same Message-ID lets clients
 de-duplicate). "Accepted" is transport acceptance only.
+
+## 2026-12-02
+
+- Outbound mail is currently not DKIM-signed (no validated key); SPF is missing for the apex. Records prepared, awaiting approval (MAINTENANCE-2026-12-02.md). DMARC unchanged (p=quarantine).
+- Kernel security update installed, not yet running (reboot pending approval).

@@ -88,3 +88,10 @@ READINESS added; tests under `deploy/server/tests/`.
 - Host checks `contact-activate.sh`: 44/45, where the single failure was a
   test false positive (it matched the CSS class, not the notice); the check
   was corrected and re-verified manually.
+
+## 2026-12-02: maintenance (see MAINTENANCE-2026-12-02.md)
+
+- AutoSSL: 8 unused subdomains excluded (cPanel UAPI); certificates for apex, www and server01 unchanged.
+- DKIM private key generated for binzomahcosmetics.com (cPanel dkim_keys_install); not signing until DNS is published.
+- binzomah-alert: subjects labelled [ACTION REQUIRED] vs [TEST - no action needed] (backup in /root/binzomah-config-backups/*-alert).
+- No DNS, kernel, reboot, DMARC or Microsoft 365 changes.

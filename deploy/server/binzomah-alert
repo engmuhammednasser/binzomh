@@ -9,8 +9,18 @@ if [[ ! $to =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then
   logger -t binzomah-alert "no valid CONTACTEMAIL in /etc/wwwacct.conf; alert for $unit not mailed"
   exit 1
 fi
+# Synthetic checks are started by hand as binzomah-alert@<something-test>;
+# real failures come from OnFailure= with the failing unit's name. The subject
+# says which, so a test is never mistaken for an outage (or vice versa).
+if [[ $unit == *test* ]]; then
+  label='[TEST - no action needed]'
+  intro='This is a synthetic test of the failure alert path. Nothing has failed.'
+else
+  label='[ACTION REQUIRED]'
+  intro="A production unit failed on $(hostname -f) at $(date -u '+%F %T UTC'). Check it now."
+fi
 {
-  printf 'To: %s\nFrom: binzomah-alert@%s\nSubject: [%s] %s failed\n\n' "$to" "$(hostname -f)" "$(hostname -f)" "$unit"
+  printf 'To: %s\nFrom: binzomah-alert@%s\nSubject: %s [%s] %s failed\n\n%s\n\n' "$to" "$(hostname -f)" "$label" "$(hostname -f)" "$unit" "$intro"
   systemctl status --no-pager -n 0 "$unit" 2>&1
   echo
   journalctl -u "$unit" -n 40 --no-pager 2>&1

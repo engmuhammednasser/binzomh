@@ -50,3 +50,13 @@ Apache-path smoke test in deploys · alert recipient fix · backup timer
 started · retention, integrity and permissions verified · owner-account
 command tested · backend isolation review · deploy privilege audit · CI
 pinning and least privilege · performance through Apache.
+
+## 2026-12-02 update
+
+| Class | Item | I | R | V | Owner |
+|---|---|---|---|---|---|
+| Business approval | Publish SPF + DKIM records (`MAINTENANCE-2026-12-02.md`), then switch ENVELOPE_FROM | ✅ prepared | ✅ | ⬜ | You |
+| Business approval | Reboot into kernel 741.28.1 (readiness: READY) | ✅ checklist | ✅ | ⬜ | You |
+| Low | logrotate postrotate for the MariaDB slow log fails (ERROR 1045) | ⬜ | ✅ | ⬜ | You (approve fix) |
+| Done | AutoSSL exclusions | ✅ | ✅ | ✅ | — |
+| Done | Alert subjects distinguish tests from real failures | ✅ | ✅ | ✅ | — |

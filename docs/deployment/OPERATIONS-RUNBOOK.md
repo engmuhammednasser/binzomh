@@ -123,3 +123,7 @@ mail actually arrived in the inbox (not only accepted by the relay).
 - Queue at a glance: `sudo -u binzomah sqlite3 -readonly /home/binzomah/app/shared/data/admin.sqlite "SELECT state, count(*) FROM notification_deliveries GROUP BY state;"`
 - Emergency stop of email: untick *Send email notifications* in the dashboard (or `systemctl stop binzomah-enquiry-notify.timer`).
 - Close the form in an emergency: untick *Accept enquiries from the website*; as a last resort, empty `NUXT_PUBLIC_CONTACT_FORM_ENDPOINT` and restart.
+
+## Reboot and email authentication
+
+See `MAINTENANCE-2026-12-02.md` for the pre/post-reboot checklists and the DNS records. Alert subjects: `[ACTION REQUIRED]` = real failure; `[TEST - no action needed]` = synthetic.
