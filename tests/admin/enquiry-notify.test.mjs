@@ -66,7 +66,7 @@ test('per-recipient email outbox: separate messages, independent states, retries
       assert.deepEqual(sent.map(m => m.args.split(' -- ')[1]).sort(), ['ops@example.test', 'sales@example.test'])
       for (const mail of sent) {
         const to = mail.args.split(' -- ')[1]
-        assert.equal(mail.args, `-i -f binzomah@server01.binzomahcosmetics.com -- ${to}`, 'recipient fixed as an argument; no -t')
+        assert.equal(mail.args, `-odi -i -f binzomah@server01.binzomahcosmetics.com -- ${to}`, 'recipient fixed as an argument; no -t')
         const [head, body] = mail.raw.split('\r\n\r\n')
         assert.match(head, new RegExp(`^To: <${to}>$`, 'm'))
         assert.doesNotMatch(head, new RegExp(to === 'sales@example.test' ? 'ops@example' : 'sales@example'), 'recipients never see each other')

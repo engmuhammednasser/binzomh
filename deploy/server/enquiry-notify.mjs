@@ -166,7 +166,11 @@ function main() {
     }
     begin.run(Date.now(), Date.now(), delivery.id)
     const message = composeMessage({ delivery, enquiry, from, siteUrl })
-    const result = spawnSync(sendmail, ['-i', '-f', envelope, '--', delivery.recipient], { input: message, timeout: 30000, stdio: ['pipe', 'ignore', 'ignore'] })
+    // -odi: exim delivers in the foreground before sendmail returns. Its default
+    // background delivery process would be killed with this oneshot unit
+    // (KillMode=control-group), leaving the message for the next 15-minute
+    // queue run (incident 2026-12-02). A temporary failure is still queued.
+    const result = spawnSync(sendmail, ['-odi', '-i', '-f', envelope, '--', delivery.recipient], { input: message, timeout: 60000, stdio: ['pipe', 'ignore', 'ignore'] })
     const round = delivery.round_attempts + 1
     if (result.status === 0) {
       accepted.run(Date.now(), Date.now(), delivery.id)
