@@ -30,6 +30,11 @@ const HOUR = 60 * MINUTE
 const STALE = 24 * HOUR
 const BACKOFF = [1, 5, 15, 60].map(m => m * MINUTE)
 const MAX_ROUND_ATTEMPTS = BACKOFF.length + 1
+// Spooling a message takes well under a second; a slower sendmail means a
+// local problem and counts as a failed attempt (retried with backoff).
+const SENDMAIL_TIMEOUT = 20 * 1000
+// Under TimeoutStartSec=300 in the unit, with room for one more sendmail.
+const RUN_BUDGET = 120 * 1000
 export const ERRORS = {
   retrying: 'The mail transport did not accept the message; it will be retried automatically.',
   exhausted: `The mail transport did not accept the message after ${MAX_ROUND_ATTEMPTS} attempts.`,
@@ -140,7 +145,11 @@ function main() {
   const postpone = db.prepare('UPDATE notification_deliveries SET next_attempt=?, updated=? WHERE id=?')
 
   const counts = { accepted: 0, retrying: 0, failed: 0, notSent: 0, deferred: 0 }
+  const started = Date.now()
   for (const delivery of due) {
+    // Bounded run: stop taking new rows well inside the unit's start timeout,
+    // so the unit is never killed while a row is between "begin" and its result.
+    if (Date.now() - started > RUN_BUDGET) break
     // Never redirect: the snapshot address must still be a configured recipient.
     const current = delivery.recipient_id ? recipientRow.get(delivery.recipient_id) : undefined
     let problem = null
@@ -166,11 +175,15 @@ function main() {
     }
     begin.run(Date.now(), Date.now(), delivery.id)
     const message = composeMessage({ delivery, enquiry, from, siteUrl })
-    // -odi: exim delivers in the foreground before sendmail returns. Its default
-    // background delivery process would be killed with this oneshot unit
-    // (KillMode=control-group), leaving the message for the next 15-minute
-    // queue run (incident 2026-12-02). A temporary failure is still queued.
-    const result = spawnSync(sendmail, ['-odi', '-i', '-f', envelope, '--', delivery.recipient], { input: message, timeout: 60000, stdio: ['pipe', 'ignore', 'ignore'] })
+    // -odb: sendmail returns as soon as exim has spooled the message (exit 0 =
+    // safely in exim's queue, so it is never submitted twice); exim then
+    // delivers in a background process and retries on its own. That process
+    // must outlive this oneshot unit: binzomah-enquiry-notify.service sets
+    // KillMode=process (incident 2026-12-02: with the default control-group
+    // kill, messages waited for the 15-minute queue run). -odi (foreground) was
+    // rejected: a hung relay would block the queue, and a timeout after
+    // spooling would cause a duplicate submission on retry.
+    const result = spawnSync(sendmail, ['-odb', '-i', '-f', envelope, '--', delivery.recipient], { input: message, timeout: SENDMAIL_TIMEOUT, stdio: ['pipe', 'ignore', 'ignore'] })
     const round = delivery.round_attempts + 1
     if (result.status === 0) {
       accepted.run(Date.now(), Date.now(), delivery.id)

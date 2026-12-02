@@ -16,8 +16,9 @@ test('per-recipient email outbox: separate messages, independent states, retries
   const db = join(dir, 'admin.sqlite')
   const outbox = join(dir, 'mail')
   const fake = join(dir, 'sendmail')
-  // Fails for any recipient listed in $dir/fail; otherwise records the message.
-  writeFileSync(fake, `#!/bin/sh\nfor a; do last="$a"; done\n[ -f "${dir}/fail" ] && grep -qx "$last" "${dir}/fail" && exit 75\nmkdir -p "${outbox}"\nf="${outbox}/$(date +%s%N)"\nprintf '%s\\n' "$*" > "$f.args"\ncat > "$f.eml"\n`)
+  // Fails for any recipient listed in $dir/fail, hangs for any listed in
+  // $dir/hang; otherwise records the message.
+  writeFileSync(fake, `#!/bin/sh\nfor a; do last="$a"; done\n[ -f "${dir}/hang" ] && grep -qx "$last" "${dir}/hang" && exec sleep 60\n[ -f "${dir}/fail" ] && grep -qx "$last" "${dir}/fail" && exit 75\nmkdir -p "${outbox}"\nf="${outbox}/$(date +%s%N)"\nprintf '%s\\n' "$*" > "$f.args"\ncat > "$f.eml"\n`)
   chmodSync(fake, 0o755)
   const conf = (extra = '') => writeFileSync(join(dir, 'notify.conf'), `NOTIFY_FROM=website@binzomahcosmetics.com\nENVELOPE_FROM=binzomah@server01.binzomahcosmetics.com\nSENDMAIL=${fake}\nDB_PATH=${db}\nAPP_ENV=${join(dir, 'app.env')}\n${extra}`)
   writeFileSync(join(dir, 'app.env'), 'NUXT_PUBLIC_SITE_URL=https://binzomahcosmetics.com\n')
@@ -66,7 +67,7 @@ test('per-recipient email outbox: separate messages, independent states, retries
       assert.deepEqual(sent.map(m => m.args.split(' -- ')[1]).sort(), ['ops@example.test', 'sales@example.test'])
       for (const mail of sent) {
         const to = mail.args.split(' -- ')[1]
-        assert.equal(mail.args, `-odi -i -f binzomah@server01.binzomahcosmetics.com -- ${to}`, 'recipient fixed as an argument; no -t')
+        assert.equal(mail.args, `-odb -i -f binzomah@server01.binzomahcosmetics.com -- ${to}`, 'recipient fixed as an argument; no -t')
         const [head, body] = mail.raw.split('\r\n\r\n')
         assert.match(head, new RegExp(`^To: <${to}>$`, 'm'))
         assert.doesNotMatch(head, new RegExp(to === 'sales@example.test' ? 'ops@example' : 'sales@example'), 'recipients never see each other')
@@ -104,6 +105,20 @@ test('per-recipient email outbox: separate messages, independent states, retries
       assert.deepEqual(states(id).map(s => s.state), ['accepted', 'accepted'])
       assert.equal(mails().length, before + 2, 'only the failed recipient was sent again')
       assert.ok(sql(c => c.prepare('SELECT 1 FROM enquiries WHERE id=?').get(id)), 'the enquiry itself is never lost')
+    })
+    await t.test('a hung transport is bounded by the timeout and does not block other recipients', () => {
+      writeFileSync(join(dir, 'hang'), 'ops@example.test\n')
+      const before = mails().length
+      const id = enquiry({ name: 'Hang', email: 'hang@example.test' }, [[ops, 'ops@example.test'], [sales, 'sales@example.test']])
+      const started = Date.now()
+      assert.equal(run().status, 0)
+      const took = Date.now() - started
+      assert.ok(took < 30 * 1000, `run finished in ${took} ms despite a hanging sendmail`)
+      const rows = Object.fromEntries(states(id).map(s => [s.recipient, s]))
+      assert.equal(rows['ops@example.test'].state, 'retrying', 'timed-out submission is retried later, with backoff')
+      assert.equal(rows['sales@example.test'].state, 'accepted', 'the other recipient was not blocked')
+      assert.equal(mails().length, before + 1)
+      rmSync(join(dir, 'hang'))
     })
     await t.test('queued notifications are never redirected: changed, disabled or removed recipients fail visibly', () => {
       const temp = recipient('temp@example.test')

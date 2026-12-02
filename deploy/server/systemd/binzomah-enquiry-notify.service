@@ -9,6 +9,11 @@ Group=binzomah
 UMask=0077
 ExecStart=/usr/bin/node /usr/local/lib/binzomah/enquiry-notify.mjs
 TimeoutStartSec=300
+# Exim delivers each spooled message in a background process (sendmail -odb).
+# Only the node process may be stopped with this unit; with the default
+# control-group kill, exim's delivery process died and messages waited for
+# the 15-minute queue run (incident 2026-12-02).
+KillMode=process
 # cPanel's /usr/sbin/sendmail is setgid "mailtrap". Any option that implies
 # NoNewPrivileges=yes would silently strip that and break delivery: so no
 # NoNewPrivileges, RestrictSUIDSGID, PrivateDevices, ProtectKernel*,
