@@ -15,6 +15,17 @@ export const logoOnlyBrands: LogoOnlyBrand[] = [
   { name: 'Forté Pharma', logo: { src: '/logos/brands/forte-pharma.png', width: 1200, height: 628 } },
 ]
 
+// Brand cards link to each brand's own live site. Kept here by slug, not on
+// the CMS brand records, so published data needs no migration. Brands with
+// no site yet link to "#" until one is added.
+const brandWebsites: Record<string, string> = {
+  embryolisse: 'https://embryolisse-sa.com/',
+}
+
+export function brandWebsite(slug: string): string | undefined {
+  return brandWebsites[slug]
+}
+
 export function findBrand(slug: string) {
   return brandProfiles.find(brand => brand.slug === slug)
 }

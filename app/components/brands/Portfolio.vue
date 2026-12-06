@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { BrandProfile, BrandsPageContent, LogoOnlyBrand } from '~~/types/brands'
 import { frameAspect } from '~~/shared/utils/site-image'
+import { brandWebsite } from '~~/content/brands'
 
 const { slotFor } = useManagedSite()
 
 defineProps<{ brands: BrandProfile[], logos?: LogoOnlyBrand[], content: BrandsPageContent }>()
 
-const localePath = useLocalePath()
 // Dynamic src bypasses Nuxt's build-time base-path prefixing (same reason as
 // HomeHero.vue / HomeBrands.vue) — apply it explicitly. See
 // shared/utils/asset-url.ts.
@@ -52,8 +52,10 @@ const siteImage = useSiteImage()
             class="portfolio-roster__item"
           >
             <MotionReveal :delay="index * 90">
-              <NuxtLink
-                :to="localePath(`/brands/${brand.slug}`)"
+              <a
+                :href="brandWebsite(brand.slug) ?? '#'"
+                :target="brandWebsite(brand.slug) ? '_blank' : undefined"
+                :rel="brandWebsite(brand.slug) ? 'noopener noreferrer' : undefined"
                 :aria-label="`${content.viewBrand} ${brand.name}`"
                 class="portfolio-roster__card"
               >
@@ -111,7 +113,7 @@ const siteImage = useSiteImage()
                     >↗</span>
                   </span>
                 </span>
-              </NuxtLink>
+              </a>
             </MotionReveal>
           </li>
         </ol>

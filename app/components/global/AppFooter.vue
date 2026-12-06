@@ -4,6 +4,7 @@ import { contactContent as contactEn } from '~~/content/en/contact'
 import { contactContent as contactAr } from '~~/content/ar/contact'
 import { homeContent as homeEn } from '~~/content/en/home'
 import { homeContent as homeAr } from '~~/content/ar/home'
+import { brandWebsite } from '~~/content/brands'
 
 const { brands: homeBrandCandidates } = useManagedSite()
 const { social: socialLinks } = useManagedSite()
@@ -17,7 +18,7 @@ const year = new Date().getFullYear()
 // Same roster the homepage Brands section already renders publicly
 // (content/brands, per docs/unresolved-content-approvals.md item 2 —
 // "may appear as portfolio material in N02 design placeholders"). Text
-// names only, routed to their real /brands/[slug] pages — no logos (item
+// names only, linking to each brand's own site — no logos (item
 // 1 blocks those) and nothing here that isn't already live elsewhere on
 // the site.
 const brandLinks = homeBrandCandidates
@@ -162,14 +163,16 @@ const socialLabels: Record<SocialPlatform, string> = {
             <p class="text-label app-footer__nav-heading">
               {{ t('nav.brands') }}
             </p>
-            <NuxtLink
+            <a
               v-for="brand in brandLinks"
               :key="brand.slug"
-              :to="localePath(`/brands/${brand.slug}`)"
+              :href="brandWebsite(brand.slug) ?? '#'"
+              :target="brandWebsite(brand.slug) ? '_blank' : undefined"
+              :rel="brandWebsite(brand.slug) ? 'noopener noreferrer' : undefined"
               class="app-footer__link"
             >
               {{ brand.name }}
-            </NuxtLink>
+            </a>
           </nav>
 
           <div

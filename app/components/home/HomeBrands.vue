@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { HomeBrandsContent, BrandContent } from '~~/types/content'
 import type { LogoOnlyBrand } from '~~/types/brands'
+import { brandWebsite } from '~~/content/brands'
 
 defineProps<{ content: HomeBrandsContent, brands: BrandContent[], logos?: LogoOnlyBrand[] }>()
 
-const localePath = useLocalePath()
 const assetUrl = useAssetUrl()
 </script>
 
@@ -30,8 +30,10 @@ const assetUrl = useAssetUrl()
           class="brands__row"
         >
           <MotionReveal :delay="index * 90">
-            <NuxtLink
-              :to="localePath(`/brands/${brand.slug}`)"
+            <a
+              :href="brandWebsite(brand.slug) ?? '#'"
+              :target="brandWebsite(brand.slug) ? '_blank' : undefined"
+              :rel="brandWebsite(brand.slug) ? 'noopener noreferrer' : undefined"
               class="brands__link"
             >
               <img
@@ -48,7 +50,7 @@ const assetUrl = useAssetUrl()
                 v-else
                 class="brands__name-fallback"
               >{{ brand.name }}</span>
-            </NuxtLink>
+            </a>
           </MotionReveal>
         </li>
       </ul>
