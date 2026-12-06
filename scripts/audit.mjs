@@ -9,6 +9,11 @@ const allowed = {
   // runtime is vue-i18n 11.4.24 (patched); verified in .output/server on
   // 2026-11-30. The project uses neither escapeParameter nor srcdoc.
   'GHSA-83rm-6c8r-g728': 'vue-i18n 10.0.8, build-time only; runtime is patched 11.x',
+  // Same pinned 10.0.8 build-time copy (and its @intlify deps). Affects
+  // =10.0.8 / <=11.4.13; .output ships only vue-i18n/@intlify 11.4.24.
+  // Checked 2026-12-06.
+  'GHSA-9qc3-h48f-7h96': 'vue-i18n/@intlify 10.0.8, build-time only; shipped runtime is 11.4.24',
+  'GHSA-mp7h-j8pr-w35w': 'vue-i18n 10.0.8, build-time only; shipped runtime 11.4.24 is past the affected <=11.4.13',
   // node-tar < 8 (advisories published 2026-12): reached only through
   // nuxt > nitropack > @vercel/nft > @mapbox/node-pre-gyp@2.0.3 (latest),
   // which requires tar ^7; tar 8 is ESM-only and cannot be forced in. nft
@@ -22,6 +27,8 @@ const allowed = {
     'GHSA-gvrf-jx37-rjv5', 'GHSA-hqgx-p3r3-2cfg', 'GHSA-jmj2-9c5q-vw73', 'GHSA-mhqm-9wj8-w7r4',
     'GHSA-mpg7-vg3p-wc3m', 'GHSA-p96f-8xj2-g85p', 'GHSA-qv2w-fc3h-pm27', 'GHSA-rgjp-p5j7-w36x',
     'GHSA-wpwg-r92p-fjjh',
+    // Published after 2026-12-02; same path, same reasoning (checked 2026-12-06).
+    'GHSA-xm6h-2993-3ch9', 'GHSA-9hmx-4f52-v64x', 'GHSA-9239-v992-p74f',
   ].map(id => [id, 'node-tar < 8, build-time tracing only (nft > node-pre-gyp locate); not shipped; no fixed release in range'])),
 }
 

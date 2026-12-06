@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { startServer } from './helpers/server.mjs'
-import { brandProfiles, logoOnlyBrands } from '../content/brands/index.ts'
+import { brandProfiles, brandWebsite, logoOnlyBrands } from '../content/brands/index.ts'
 import { brandsContent as brandsEn } from '../content/en/brands.ts'
 import { brandsContent as brandsAr } from '../content/ar/brands.ts'
 import { networkContent as networkEn } from '../content/en/network.ts'
@@ -63,7 +63,12 @@ for (const origin of ['https://binzomah.net', 'https://preview.binzomah.example'
             assert.ok(html.includes(brands.detail.enquiryLabel.replace('{brand}', page.brand.name)))
           }
           else if (page.stem === '/brands') {
-            for (const brand of brandProfiles) assert.ok(html.includes(`href="/${locale}/brands/${brand.slug}"`))
+            // Roster cards link out to each brand's own site, or "#" until it has one.
+            for (const brand of brandProfiles) {
+              const site = brandWebsite(brand.slug)
+              assert.ok(html.includes(site ? `href="${site}" target="_blank" rel="noopener noreferrer"` : 'href="#"'), brand.slug)
+            }
+            assert.ok(html.includes('href="https://embryolisse-sa.com/"'))
             assert.ok(html.includes(brands.rosterNotice))
             // Logo-only brands render under the roster, named, but never as
             // links: they have no profile page to link to.

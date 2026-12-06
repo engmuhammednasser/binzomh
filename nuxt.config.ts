@@ -3,6 +3,7 @@ import { staticLocaleEntry } from './build/static-entry'
 import { withStaticCsp } from './server/utils/security-policy'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const productionOrigin = 'https://binzomah.net'
 
@@ -118,7 +119,7 @@ export default defineNuxtConfig({
         )
       })
     },
-    'nitro:config'(config) {
+    async 'nitro:config'(config) {
       // Only static generation freezes pages/SEO to the build-time origin.
       // Server builds must read NUXT_PUBLIC_SITE_URL on each deployment.
       if (config.static) {
@@ -136,7 +137,14 @@ export default defineNuxtConfig({
         // reproducing with and without a base path: unprefixed seeds only
         // fail once a non-root base path is set.
         const base = (config.baseURL || '/').replace(/\/$/, '')
-        config.prerender.routes = ['/', '/en', '/ar', '/sitemap.xml', '/robots.txt']
+        // Brand detail pages are no longer linked (brand cards go to each
+        // brand's own site), so the crawler cannot find them; seed them.
+        // Loaded at run time (a variable path) so the node tsconfig does not
+        // type-check app content.
+        const brandsModule = pathToFileURL(resolve('content/brands/index.ts')).href
+        const { brandProfiles } = await import(brandsModule) as { brandProfiles: { slug: string }[] }
+        const brandPages = ['en', 'ar'].flatMap(locale => brandProfiles.map(brand => `/${locale}/brands/${brand.slug}`))
+        config.prerender.routes = ['/', '/en', '/ar', '/sitemap.xml', '/robots.txt', ...brandPages]
           .map(route => `${base}${route}`)
       }
     },
