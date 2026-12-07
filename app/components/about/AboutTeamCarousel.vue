@@ -275,7 +275,7 @@ onMounted(() => {
                  originals (~960 KB) the moment this row appears; the set of
                  thumbs is ~31 KB. File stem is the slug, as for the photo. -->
             <img
-              :src="assetUrl(`/images/about/team/thumbs/${person.slug}.jpeg`)"
+              :src="assetUrl(person.thumb ?? `/images/about/team/thumbs/${person.slug}.jpeg`)"
               width="132"
               height="132"
               alt=""

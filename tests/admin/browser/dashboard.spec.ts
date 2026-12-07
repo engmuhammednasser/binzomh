@@ -145,11 +145,15 @@ test('team and brand text edits remain in the shared draft after changing editor
   const name = editor.getByRole('textbox').first()
   const original = await name.inputValue()
   await name.fill('Reviewed team name')
+  // Team names are part of the managed team list, not page copy: the edit
+  // survives leaving the page and coming back.
   await page.getByRole('link', { name: 'Page content', exact: true }).click()
   await page.locator('.page-picker').getByRole('button', { name: /^About/ }).click()
-  await page.locator('.copy-editor__sections').getByRole('button', { name: /Leadership · Team members/ }).click()
-  await expect(page.getByRole('textbox', { name: 'Leadership · Team members — 1 · Name — English', exact: true })).toHaveValue('Reviewed team name')
-  await page.getByRole('textbox', { name: 'Leadership · Team members — 1 · Name — English', exact: true }).fill(original)
+  await expect(page.locator('.copy-editor__sections').getByRole('button', { name: /Team members/ })).toHaveCount(0)
+  await page.goBack()
+  await expect(page.locator('#team-members')).toContainText('Reviewed team name')
+  await page.locator('#team-members').getByRole('button', { name: /^Edit/ }).first().click()
+  await name.fill(original)
   await page.getByRole('link', { name: 'Brands', exact: true }).click()
   await page.getByRole('button', { name: /^Edit/ }).first().click()
   const introduction = page.locator('.admin-editor textarea').first()
@@ -195,7 +199,12 @@ test('media library uploads can replace a logo and a page image, and restoring s
   await uploads.click()
   const before = await page.locator('.library__grid > li').count()
   await page.locator('.library input[type=file]').setInputFiles(['public/logos/partners/nahdi.png'])
+  // A finished upload resets the filter to "All"; wait for it (the Uploads
+  // count goes up) before filtering again, or that reset can land after
+  // the click and the grid shows every image.
+  await expect(uploads.locator('.library__count')).toHaveText(String(before + 1))
   await uploads.click()
+  await expect(uploads).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.library__grid > li')).toHaveCount(before + 1)
   await expect(page.locator('.library__grid > li').first()).toContainText('Not used')
 
@@ -265,6 +274,55 @@ test('content sections, search, language view and change filters keep edits inta
   await visit(page, '/ar/admin/pages')
   await expect(page.locator('.copy-field textarea').first()).toHaveAttribute('lang', 'ar')
   await page.screenshot({ path: `.data/${info.project.name}-editor-ar.png`, fullPage: true })
+})
+
+test('team members and partner logos can be added, placed and reordered', async ({ page }) => {
+  await signIn(page)
+  await visit(page, '/en/admin/team')
+  const members = page.locator('#team-members')
+  const before = await members.locator('.people > li').count()
+
+  await members.getByRole('button', { name: 'Add team member' }).click()
+  const editor = members.locator('.admin-editor')
+  await expect(editor.getByRole('button', { name: 'Add to the team' })).toBeDisabled()
+  await editor.getByRole('textbox').nth(0).fill('Browser Test Member')
+  await editor.getByRole('textbox').nth(1).fill('عضو الاختبار')
+  await editor.locator('input[type=file]').setInputFiles(['public/images/about/team/amr-dwidar.jpeg'])
+  await editor.getByLabel('Position in the slider').selectOption('1')
+  await editor.getByRole('button', { name: 'Add to the team' }).click()
+  await expect(members.locator('.people > li')).toHaveCount(before + 1)
+  await expect(members.locator('.people > li').first()).toContainText('Browser Test Member')
+  await members.getByRole('button', { name: 'Move Browser Test Member down' }).click()
+  await expect(members.locator('.people > li').nth(1)).toContainText('Browser Test Member')
+
+  const pharmacies = page.locator('#partner-logos .channel').filter({ has: page.getByRole('heading', { name: /^Pharmacies/ }) })
+  const logos = pharmacies.locator('.logos > li')
+  const count = await logos.count()
+  await pharmacies.getByRole('button', { name: /^Add logo/ }).click()
+  await pharmacies.locator('.admin-editor input[type=file]').setInputFiles(['public/logos/partners/nahdi.png'])
+  await pharmacies.locator('.admin-editor').getByRole('textbox').first().fill('Browser Test Pharmacy')
+  await pharmacies.getByRole('button', { name: 'Add logo', exact: true }).last().click()
+  await expect(logos).toHaveCount(count + 1)
+  await expect(logos.last()).toContainText('Browser Test Pharmacy')
+  await pharmacies.getByRole('button', { name: 'Move Browser Test Pharmacy earlier' }).click()
+  await expect(logos.nth(count - 1)).toContainText('Browser Test Pharmacy')
+
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Draft saved')
+  await page.reload()
+  await expect(members.locator('.people > li').nth(1)).toContainText('Browser Test Member')
+  await expect(logos.nth(count - 1)).toContainText('Browser Test Pharmacy')
+
+  // Remove both again so later tests see the original lists.
+  page.on('dialog', dialog => dialog.accept())
+  await members.getByRole('button', { name: 'Edit Browser Test Member' }).click()
+  await members.locator('.admin-editor').getByRole('button', { name: /^Remove/ }).click()
+  await pharmacies.getByRole('button', { name: 'Edit Browser Test Pharmacy' }).click()
+  await pharmacies.locator('.admin-editor').getByRole('button', { name: /^Remove/ }).click()
+  await expect(members.locator('.people > li')).toHaveCount(before)
+  await expect(logos).toHaveCount(count)
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Draft saved')
 })
 
 test('overview quick action opens the enquiry form and focuses its first field', async ({ page }) => {

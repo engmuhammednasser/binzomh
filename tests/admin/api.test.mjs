@@ -144,6 +144,12 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       // before brands carried a website or visibility.
       stored.brands = stored.brands.filter(brand => !['ecowell', 'forte-pharma'].includes(brand.slug))
       for (const brand of stored.brands) delete brand.website
+      // As saved before the team and partners were managed lists: their
+      // names were page copy, addressed by the code's array index.
+      delete stored.team
+      delete stored.partners
+      stored.copy.about.push({ path: 'leadership.team.1.name', en: 'Youssef (edited)', ar: 'يوسف (معدل)' })
+      stored.copy.network.push({ path: 'partners.names.16.name', en: 'Mark (named)', ar: 'علامة' })
       connection.prepare('UPDATE workspace SET draft=?, published=? WHERE id=1').run(JSON.stringify(stored), JSON.stringify(stored))
       connection.close()
       const legacy = await (await request('/api/admin/workspace')).json()
@@ -155,6 +161,10 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       assert.equal(legacy.draft.brands[0].name, 'Embryolisse (edited)', 'the edited name is kept')
       assert.deepEqual(legacy.draft.brands.map(brand => brand.slug), original.brands.map(brand => brand.slug), 'new brands are appended')
       assert.equal(legacy.draft.brands[0].website, 'https://embryolisse-sa.com/', 'an unsaved website reads from the code')
+      assert.deepEqual(legacy.draft.team.map(person => person.key), original.team.map(person => person.key))
+      assert.equal(legacy.draft.team[1].nameEn, 'Youssef (edited)', 'an edited team name is kept')
+      assert.equal(legacy.draft.partners.find(partner => partner.key === 'cosmetics-store-mark-12').nameEn, 'Mark (named)', 'an edited partner name is kept')
+      assert.ok(!legacy.draft.copy.about.some(row => row.path.startsWith('leadership.team.')), 'list names are no longer page fields')
       const published = await (await request('/api/content')).json()
       assert.deepEqual(published.brands[0].logo, original.brands[0].logo)
       legacy.draft.brands[0].name = original.brands[0].name
@@ -174,6 +184,58 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       assert.ok(html.includes(logo.src))
       assert.ok((await (await fetch(server.base + '/en/brands')).text()).includes(logo.src))
       assert.equal((await fetch(server.base + logo.src)).status, 200)
+    })
+    await t.test('team and partner lists: order, additions, removals and validation', async () => {
+      const draft = structuredClone(workspace.draft)
+      const save = body => request('/api/admin/workspace', 'PUT', { revision: workspace.revision, draft: body })
+      // The partner rows default to the network page's channel order.
+      const channelOrder = ['pharmacies', 'e-commerce', 'cosmetics-stores', 'hospitals', 'wholesale']
+      const channels = draft.partners.map(partner => partner.channel).filter((channel, index, all) => all.indexOf(channel) === index)
+      assert.deepEqual(channels, channelOrder.filter(channel => channels.includes(channel)))
+
+      for (const mutate of [
+        (body) => { body.team[0].photo = { src: '/images/home/hero.jpeg' } },
+        (body) => { body.team[1].key = body.team[0].key },
+        body => Object.assign(body.team[0], { nameEn: '', nameAr: '' }),
+        (body) => { body.partners[0].channel = 'airports' },
+        (body) => { body.partners[0].logo = { src: '/logos/brands/zoa.png' } },
+        (body) => { body.partners[0].key = '__proto__' },
+        (body) => { delete body.team },
+      ]) {
+        const bad = structuredClone(draft)
+        mutate(bad)
+        assert.equal((await save(bad)).status, 422, mutate.toString())
+      }
+
+      const edited = structuredClone(draft)
+      const [first] = edited.team.splice(0, 1)
+      edited.team.push(first)
+      edited.team.splice(2, 0, { key: 'member-new', nameEn: 'New Member', nameAr: 'عضو جديد', roleEn: 'Trainer', roleAr: 'مدرب', photo: { src: image.src } })
+      edited.partners = edited.partners.filter(partner => partner.key !== 'watsons')
+      edited.partners.push({ key: 'partner-new', channel: 'pharmacies', nameEn: 'New Pharmacy', nameAr: '', logo: { src: image.src } })
+      const saved = await save(edited)
+      assert.equal(saved.status, 200, await saved.clone().text())
+      workspace = await saved.json()
+      assert.deepEqual(workspace.draft.team.map(person => person.key), edited.team.map(person => person.key))
+      assert.equal(workspace.draft.team[2].photo.width, image.width, 'dimensions come from the stored upload')
+      workspace = await (await request('/api/admin/publish', 'POST', { revision: workspace.revision })).json()
+
+      const about = await (await fetch(server.base + '/en/about')).text()
+      const thumbs = about.slice(about.indexOf('<ul class="team__thumbs"'))
+      const positions = edited.team.map(person => thumbs.indexOf(person.nameEn))
+      assert.ok(positions.every((position, index) => position >= 0 && (index === 0 || position > positions[index - 1])), 'the slider follows the saved order')
+      assert.ok(about.includes('New Member'))
+      assert.ok(about.includes(image.src))
+      const network = await (await fetch(server.base + '/en/network')).text()
+      assert.ok(network.includes('New Pharmacy'))
+      assert.ok(!network.includes('src="/logos/partners/watsons.png"'), 'a removed logo is not shown')
+      assert.ok(network.indexOf('New Pharmacy') < network.indexOf('Nice One'), 'a new pharmacy stays in the pharmacies row')
+
+      const restored = structuredClone(workspace.draft)
+      restored.team = draft.team
+      restored.partners = draft.partners
+      workspace = await (await save(restored)).json()
+      workspace = await (await request('/api/admin/publish', 'POST', { revision: workspace.revision })).json()
     })
     await t.test('brand order, websites and visibility are validated and published', async () => {
       const draft = structuredClone(workspace.draft)

@@ -42,6 +42,10 @@ export function useAdminMedia() {
     for (const [page, items] of Object.entries(draft.value!.galleries)) {
       for (const item of items) add(item.src, t('admin.media.inGallery', { page: t(`admin.pages.${page}`) }))
     }
+    for (const person of draft.value!.team) add(person.photo.src, t('admin.media.photoOf', { name: person.nameEn || person.nameAr }))
+    for (const partner of draft.value!.partners) {
+      if (partner.logo.src.startsWith('/images/admin/')) add(partner.logo.src, t('admin.media.logoOf', { name: partner.nameEn || partner.nameAr || t('admin.team.unnamed') }))
+    }
     for (const logo of siteLogos) add((draft.value!.logos[logo.id] ?? logo.file).src, t('admin.media.logoOf', { name: logo.name || t('admin.team.unnamed') }))
     return places
   })
