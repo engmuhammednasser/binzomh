@@ -41,7 +41,7 @@ async function submit() {
   // Read the displayed values too: password managers may fill without Vue input events.
   email.value = (emailInput.value?.value ?? email.value).trim()
   password.value = passwordInput.value?.value ?? password.value
-  fieldErrors.email = !email.value ? t('admin.login.emailRequired') : emailInput.value?.validity.typeMismatch ? t('admin.login.emailInvalid') : ''
+  fieldErrors.email = !email.value ? t('admin.login.emailRequired') : ''
   fieldErrors.password = password.value ? '' : t('admin.login.passwordRequired')
   if (fieldErrors.email || fieldErrors.password) {
     await nextTick()
@@ -155,8 +155,9 @@ async function submit() {
                 id="login-email"
                 ref="emailInput"
                 v-model="email"
-                type="email"
-                inputmode="email"
+                type="text"
+                autocapitalize="none"
+                spellcheck="false"
                 autocomplete="username"
                 class="login__input"
                 placeholder="name@binzomah.net"

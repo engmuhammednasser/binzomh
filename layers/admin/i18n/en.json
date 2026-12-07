@@ -16,7 +16,8 @@
       "signOut": "Sign out",
       "contactInfo": "Contact details",
       "media": "Media",
-      "enquirySettings": "Enquiry settings"
+      "enquirySettings": "Enquiry settings",
+      "users": "Admins"
     },
     "status": {
       "approved": "Approved",
@@ -32,7 +33,8 @@
       "english": "English",
       "arabic": "Arabic",
       "add": "Add",
-      "search": "Search"
+      "search": "Search",
+      "cancel": "Cancel"
     },
     "overview": {
       "heading": "Your work, at a glance",
@@ -194,7 +196,7 @@
       "location": "RIYADH, SAUDI ARABIA",
       "welcome": "Welcome back.",
       "intro": "Your space to lead the day and make an impact.",
-      "email": "Work email",
+      "email": "Email or username",
       "password": "Password",
       "passwordPlaceholder": "Enter your password",
       "showPassword": "Show password",
@@ -211,7 +213,7 @@
       "storySecond": "Strength in the team.",
       "storyDescription": "One workspace for the people opening new possibilities for Binzomah.",
       "designPreview": "Content management",
-      "emailRequired": "Enter your email address.",
+      "emailRequired": "Enter your email or username.",
       "emailInvalid": "Enter a valid email address.",
       "passwordRequired": "Enter your password.",
       "signingIn": "Signing in…",
@@ -597,6 +599,59 @@
       "upload": "Upload",
       "uploading": "Uploading…",
       "noPicture": "None yet"
+    },
+    "users": {
+      "heading": "Admins",
+      "intro": "Who can sign in to this dashboard, and every sign-in attempt. Only owners see this page.",
+      "accounts": "Accounts",
+      "username": "Username",
+      "email": "Email",
+      "role": "Role",
+      "roles": {
+        "owner": "Owner",
+        "editor": "Editor"
+      },
+      "lastLogin": "Last sign-in",
+      "actions": "Actions",
+      "you": "(you)",
+      "never": "Never",
+      "rename": "Change username",
+      "confirmRemove": "Remove {email}? They are signed out at once.",
+      "add": "Add an admin",
+      "addConfirm": "Add admin",
+      "usernameHelp": "3–32 letters, digits, dots, dashes or underscores. Used to sign in, like the email.",
+      "password": "Password",
+      "passwordHelp": "At least 12 characters. Share it privately; they can sign in with it straight away.",
+      "roleHelp": "Owners can also add and remove admins and see this page. Editors manage the site content only.",
+      "logins": "Sign-in log",
+      "loginsNote": "The latest 200 attempts from the last 180 days, Riyadh time. Failed attempts for unknown accounts do not record what was typed.",
+      "when": "When",
+      "account": "Account",
+      "result": "Result",
+      "success": "Signed in",
+      "failure": "Failed",
+      "ip": "IP address",
+      "device": "Browser and device",
+      "unknownAccount": "Unknown account",
+      "unknownDevice": "Unknown",
+      "noLogins": "No sign-ins recorded yet.",
+      "notices": {
+        "added": "{name} was added.",
+        "renamed": "Username changed to {name}.",
+        "removed": "{email} was removed."
+      },
+      "errors": {
+        "load": "The accounts could not be loaded. Reload the page.",
+        "ownersOnly": "Only owners can manage admins.",
+        "emailTaken": "An account with this email already exists.",
+        "usernameTaken": "This username is taken.",
+        "invalidEmail": "Enter a valid email address.",
+        "invalidUsername": "Use 3–32 letters, digits, dots, dashes or underscores, starting with a letter or digit.",
+        "passwordShort": "The password needs at least 12 characters.",
+        "limit": "The account limit is reached.",
+        "self": "You cannot remove your own account.",
+        "generic": "That did not work. Try again."
+      }
     }
   }
 }

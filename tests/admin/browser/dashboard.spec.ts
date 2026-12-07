@@ -34,7 +34,7 @@ test('all dashboard pages render in English and Arabic without hydration errors 
   })
   await signIn(page)
   for (const locale of ['en', 'ar']) {
-    for (const path of ['', '/pages', '/contact-info', '/brands', '/team', '/enquiries', '/media', '/media?tab=logos']) {
+    for (const path of ['', '/pages', '/contact-info', '/brands', '/team', '/enquiries', '/media', '/media?tab=logos', '/users']) {
       const response = await page.goto(`/${locale}/admin${path}`)
       await hydrated(page)
       expect(response?.status()).toBe(200)
@@ -377,6 +377,36 @@ test('a brand can be added with a logo, saved, and removed again', async ({ page
   await expect(page.getByRole('status')).toContainText('Draft saved')
 })
 
+test('owners see the sign-in log and can add, rename and remove an admin', async ({ page }) => {
+  await signIn(page)
+  await page.getByRole('link', { name: 'Admins' }).click()
+  await expect(page.locator('h1')).toHaveText('Admins')
+  await hydrated(page)
+  const log = page.getByRole('region', { name: 'Sign-in log' })
+  await expect(log.locator('tbody tr').first()).toContainText('Signed in')
+  await expect(log.locator('tbody tr').first()).toContainText('127.0.0.1')
+
+  const form = page.getByRole('region', { name: 'Add an admin' })
+  await form.getByLabel(/^Username/).fill('browser.editor')
+  await form.getByLabel('Email', { exact: true }).fill('browser-editor@example.com')
+  await form.getByLabel(/^Password/).fill('a-long-enough-password')
+  await form.getByRole('button', { name: 'Add admin' }).click()
+  await expect(page.getByRole('status')).toContainText('browser.editor was added')
+  const accounts = page.getByRole('region', { name: 'Accounts' })
+  const row = accounts.locator('tbody tr').filter({ hasText: 'browser-editor@example.com' })
+  await expect(row).toContainText('Editor')
+  await expect(accounts.locator('tbody tr').first()).toContainText('(you)')
+
+  await row.getByRole('button', { name: /^Change username/ }).click()
+  await page.locator('#user-rename').fill('browser.editor2')
+  await row.getByRole('button', { name: 'Save' }).click()
+  await expect(row).toContainText('browser.editor2')
+
+  await row.getByRole('button', { name: /^Remove/ }).click()
+  await row.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(accounts.locator('tbody tr').filter({ hasText: 'browser-editor@example.com' })).toHaveCount(0)
+})
+
 test('overview quick action opens the enquiry form and focuses its first field', async ({ page }) => {
   await signIn(page)
   await page.locator('.admin-page-header').getByRole('link', { name: 'Record an enquiry' }).click()
@@ -406,11 +436,9 @@ test('login shows field errors, rejected credentials and a successful retry in b
     await expect(page.locator('#login-email-error')).toBeVisible()
     await expect(page.locator('#login-password-error')).toBeVisible()
     await expect(page.locator('#login-email')).toBeFocused()
-    await page.locator('#login-email').fill('invalid-email')
-    await page.locator('#login-password').fill('incorrect-password')
-    await button.click()
-    await expect(page.locator('#login-email-error')).toBeVisible()
     expect(attempts).toBe(before)
+    // The field takes an email or a username, so any text goes to the server.
+    await page.locator('#login-password').fill('incorrect-password')
     await page.locator('#login-email').fill(credentials.email)
     await button.click()
     await expect(page.locator('#login-error')).toBeVisible()

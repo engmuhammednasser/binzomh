@@ -8,6 +8,7 @@ export function useAdminNav() {
   const localePath = useLocalePath()
   const route = useRoute()
   const { newCount } = useAdminEnquiries()
+  const { session } = useAdminSession()
 
   const items = computed(() => [
     { to: '/admin', label: t('admin.nav.overview'), icon: 'overview' as const },
@@ -18,6 +19,8 @@ export function useAdminNav() {
     { to: '/admin/pages', label: t('admin.nav.pages'), icon: 'pages' as const },
     { to: '/admin/media', label: t('admin.nav.media'), icon: 'image' as const },
     { to: '/admin/contact-info', label: t('admin.nav.contactInfo'), icon: 'contact' as const },
+    // Accounts and the sign-in log are for owners only (the API enforces it too).
+    ...(session.value?.role === 'owner' ? [{ to: '/admin/users', label: t('admin.nav.users'), icon: 'shield' as const }] : []),
   ])
 
   const current = computed(() =>
