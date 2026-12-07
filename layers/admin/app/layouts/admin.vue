@@ -9,12 +9,18 @@ await load()
 await useAdminEnquiries().refresh()
 // Whether the website form is open (shown on the inbox and overview).
 await useAdminEnquirySettings().refresh()
+// Between pages the top bar shows a spinner; assistive tech hears aria-busy.
+const { isLoading } = useLoadingIndicator()
 
 useHead({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] })
 </script>
 
 <template>
   <div class="admin">
+    <NuxtLoadingIndicator
+      color="var(--admin-accent)"
+      :height="3"
+    />
     <a
       href="#admin-main"
       class="skip-link"
@@ -29,6 +35,7 @@ useHead({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] })
         id="admin-main"
         class="admin__main"
         tabindex="-1"
+        :aria-busy="isLoading"
       >
         <slot />
       </main>
