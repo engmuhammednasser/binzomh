@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { BrandProfile } from '~~/types/brands'
+import type { BrandLogo } from '~~/types/content'
 
 const props = defineProps<{ brand: BrandProfile }>()
 const emit = defineEmits<{ close: [] }>()
@@ -31,6 +32,14 @@ const draft = reactive({
   introEn: fieldModel('introduction', 'en'), introAr: fieldModel('introduction', 'ar'),
   relEn: fieldModel('relationship', 'en'), relAr: fieldModel('relationship', 'ar'),
 })
+// Only brands added in the dashboard can change their logo here or be removed;
+// code-roster logos change under Media, and those brands can only be hidden.
+function remove() {
+  if (!window.confirm(t('admin.lists.confirmRemove', { name: brand.value.name }))) return
+  const list = workspace.value!.brands
+  list.splice(list.indexOf(brand.value), 1)
+  emit('close')
+}
 function setApproval(field: 'introduction' | 'relationship', approved: boolean) {
   const entry = brand.value[field] ??= { status: 'draft', content: { en: '', ar: '' } }
   entry.status = approved ? 'approved' : 'draft'
@@ -53,6 +62,18 @@ function setApproval(field: 'introduction' | 'relationship', approved: boolean) 
       >
         {{ t('admin.common.close') }}
       </button>
+    </div>
+
+    <div
+      v-if="brand.custom"
+      class="admin-field"
+    >
+      <span class="admin-field__label">{{ t('admin.brands.logo') }}</span>
+      <AdminListPicture
+        :src="brand.logo?.src"
+        :label="t('admin.brands.chooseLogo')"
+        @pick="image => brand.logo = image as BrandLogo"
+      />
     </div>
 
     <label class="admin-field">
@@ -155,6 +176,15 @@ function setApproval(field: 'introduction' | 'relationship', approved: boolean) 
       <p class="text-small text-muted">
         {{ t('admin.live.brandApproval') }}
       </p>
+      <button
+        v-if="brand.custom"
+        type="button"
+        class="admin-btn admin-btn--small"
+        @click="remove"
+      >
+        {{ t('admin.lists.remove') }}
+        <span class="visually-hidden">{{ brand.name }}</span>
+      </button>
     </div>
   </section>
 </template>

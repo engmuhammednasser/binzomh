@@ -13,6 +13,7 @@ export default defineEventHandler((event) => {
     || Object.values(published.logos ?? {}).some(logo => logo.src === src)
     || (published.team ?? []).some(person => person.photo.src === src)
     || (published.partners ?? []).some(partner => partner.logo.src === src)
+    || (published.brands ?? []).some(brand => !brand.hidden && brand.logo?.src === src)
   if (!visible) requireSession(event)
   const row = db.prepare('SELECT data FROM media WHERE name=?').get(name) as { data: Uint8Array } | undefined
   if (!row) throw createError({ statusCode: 404 })

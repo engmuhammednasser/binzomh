@@ -121,7 +121,7 @@
     },
     "brands": {
       "heading": "Brands",
-      "intro": "Every brand the site shows, in the order it shows them. Use the arrows to reorder, and Edit to change a name, website link or visibility.",
+      "intro": "Every brand the site shows, in the order it shows them. Use the arrows to reorder, Edit to change a name, website link or visibility, and Add a brand for a new one.",
       "logo": "Logo",
       "introduction": "Introduction",
       "relationship": "Relationship",
@@ -135,11 +135,15 @@
       "visibility": "On the site",
       "shown": "Shown",
       "hidden": "Hidden",
-      "noWebsite": "No link yet (#)",
+      "noWebsite": "No link",
       "moveUp": "Move {name} up",
       "moveDown": "Move {name} down",
-      "websiteHelp": "The brand's own site, opened in a new tab. Leave empty to link to # until there is one.",
-      "showOnSite": "Show this brand on the site"
+      "websiteHelp": "The brand's own site, opened in a new tab. Leave empty and the brand shows without a link.",
+      "showOnSite": "Show this brand on the site",
+      "add": "Add a brand",
+      "addConfirm": "Add brand",
+      "addNeeds": "Add a logo and a name first.",
+      "chooseLogo": "Choose a logo from the library"
     },
     "team": {
       "heading": "Team & logos",

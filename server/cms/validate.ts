@@ -1,10 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ManagedPartner, Workspace } from '../../types/cms'
 import type { SiteImageFile } from '../../types/images'
+import type { BrandProfile } from '../../types/brands'
+import type { BrandLogo } from '../../types/content'
 import { networkContent } from '../../content/en/network'
 import { seedWorkspace } from './seed'
 import { invalid, record, stringValue } from './http'
 import { SOCIAL_PLATFORMS, validateEmail, validatePhone, validateSocialUrl } from '#shared/utils/contact-validation'
+
+const MAX_ADDED_BRANDS = 30
+const BRAND_SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/
 
 /** An absolute http(s) address with a dotted host, as typed into the dashboard. */
 function isWebsite(value: string) {
@@ -44,13 +49,17 @@ export function validateWorkspace(input: unknown, db: DatabaseSync, publishing =
     if (validateSocialUrl(platform, url)) invalid(`Invalid ${platform} URL`)
     seed.social[platform] = url
   }
-  if (!Array.isArray(value.brands) || value.brands.length !== seed.brands.length) invalid('Invalid brand roster')
-  // The roster is a fixed set of brands; the dashboard sets their order.
+  // Brands from the code roster can be reordered or hidden but never
+  // removed; the dashboard can add up to MAX_ADDED_BRANDS of its own.
+  if (!Array.isArray(value.brands) || value.brands.length < seed.brands.length || value.brands.length > seed.brands.length + MAX_ADDED_BRANDS) invalid('Invalid brand roster')
   const knownBrands = new Map(seed.brands.map(brand => [brand.slug, brand]))
-  seed.brands = (value.brands as unknown[]).map((entry) => {
-    const brand = record(entry)
-    const original = knownBrands.get(String(brand.slug)) ?? invalid('Invalid brand')
-    knownBrands.delete(original.slug)
+  const brandSlugs = new Set<string>()
+  const brandEntries = (value.brands as unknown[]).map(entry => record(entry))
+  seed.brands = brandEntries.map((brand) => {
+    const slug = String(brand.slug)
+    if (brandSlugs.has(slug)) invalid('Duplicate brand')
+    brandSlugs.add(slug)
+    const original: BrandProfile = knownBrands.get(slug) ?? addedBrand(slug, brand.logo)
     original.name = stringValue(brand.name, 'brand name', 150).trim()
     if (!original.name) invalid('Brand name is required')
     const website = stringValue(brand.website ?? '', 'brand website', 500).trim()
@@ -70,6 +79,13 @@ export function validateWorkspace(input: unknown, db: DatabaseSync, publishing =
     }
     return original
   })
+  if ([...knownBrands.keys()].some(slug => !brandSlugs.has(slug))) invalid('Invalid brand roster')
+  function addedBrand(slug: string, logo: unknown): BrandProfile {
+    if (!BRAND_SLUG.test(slug)) invalid('Invalid brand')
+    const source = stringValue(record(logo).src, 'logo path', 200)
+    const approved = Object.values(seed.logos).find(entry => entry.src === source && entry.src.startsWith('/logos/brands/'))
+    return { status: 'draft', slug, name: '', custom: true, logo: approved ? { ...approved } as BrandLogo : upload(source) }
+  }
   // Dimensions come from the stored upload, never from the client.
   function upload(source: string) {
     const name = /^\/images\/admin\/([a-f0-9-]+\.webp)$/.exec(source)?.[1]

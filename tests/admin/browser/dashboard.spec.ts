@@ -346,6 +346,37 @@ test('team members and partner logos can be added, placed and reordered', async 
   await expect(page.getByRole('status')).toContainText('Draft saved')
 })
 
+test('a brand can be added with a logo, saved, and removed again', async ({ page }) => {
+  await signIn(page)
+  await visit(page, '/en/admin/brands')
+  const rows = page.locator('.admin-table tbody tr')
+  const before = await rows.count()
+
+  await page.getByRole('button', { name: 'Add a brand' }).click()
+  const form = page.getByRole('region', { name: 'Add a brand' })
+  await expect(form.getByRole('button', { name: 'Add brand' })).toBeDisabled()
+  await form.locator('input[type=file]').setInputFiles(['public/logos/brands/zoa.png'])
+  await form.getByLabel('Name').fill('Browser Test Brand')
+  await form.getByLabel('Website').fill('https://browser-test.example/')
+  await form.getByRole('button', { name: 'Add brand' }).click()
+  await expect(rows).toHaveCount(before + 1)
+  await expect(rows.last()).toContainText('Browser Test Brand')
+  await expect(page.getByRole('region', { name: 'Editing Browser Test Brand' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Draft saved')
+  await page.reload()
+  await hydrated(page)
+  await expect(rows.last()).toContainText('Browser Test Brand')
+
+  page.on('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Edit Browser Test Brand' }).click()
+  await page.getByRole('region', { name: 'Editing Browser Test Brand' }).getByRole('button', { name: /^Remove/ }).click()
+  await expect(rows).toHaveCount(before)
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Draft saved')
+})
+
 test('overview quick action opens the enquiry form and focuses its first field', async ({ page }) => {
   await signIn(page)
   await page.locator('.admin-page-header').getByRole('link', { name: 'Record an enquiry' }).click()

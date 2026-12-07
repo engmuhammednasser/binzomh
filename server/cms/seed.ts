@@ -90,10 +90,12 @@ export function normalizeWorkspace(workspace: Workspace): Workspace {
   })) as Workspace['copy']
   const savedBrands = new Map((workspace.brands ?? []).map(brand => [brand.slug, brand]))
   const seedBrands = new Map(seed.brands.map(brand => [brand.slug, brand]))
-  const order = [...savedBrands.keys(), ...seedBrands.keys()].filter((slug, index, all) => seedBrands.has(slug) && all.indexOf(slug) === index)
+  // Brands added in the dashboard live only in the saved data.
+  const order = [...savedBrands.keys(), ...seedBrands.keys()].filter((slug, index, all) => (seedBrands.has(slug) || savedBrands.get(slug)?.custom === true) && all.indexOf(slug) === index)
   const brands = order.map((slug) => {
-    const brand = seedBrands.get(slug)!
     const saved = savedBrands.get(slug)
+    const brand = seedBrands.get(slug)
+    if (!brand) return saved!
     if (!saved) return brand
     return {
       ...brand,

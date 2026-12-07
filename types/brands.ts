@@ -30,6 +30,9 @@ export interface BrandProfile extends ContentBase {
   /** The brand's own site, opened in a new tab wherever the brand can be
    *  clicked. A brand without one is shown but is never a link. */
   website?: string
+  /** Added from the dashboard rather than the code roster; it can be
+   *  removed there, and its logo is an upload. */
+  custom?: boolean
   /** Kept in the dashboard but left off the public site. */
   hidden?: boolean
   introduction?: BrandField<string>
