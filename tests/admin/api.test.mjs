@@ -276,6 +276,51 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       workspace = await (await save(restored)).json()
       workspace = await (await request('/api/admin/publish', 'POST', { revision: workspace.revision })).json()
     })
+    await t.test('brands added in the dashboard are validated, published and removable', async () => {
+      const draft = structuredClone(workspace.draft)
+      const save = body => request('/api/admin/workspace', 'PUT', { revision: workspace.revision, draft: body })
+      const brand = { status: 'draft', slug: 'nova-skin', name: 'Nova Skin', website: 'https://nova.example/', custom: true, logo: { src: logo.src } }
+      for (const [label, mutate] of [
+        ['a logo is required', (body) => { delete body.brands.at(-1).logo }],
+        ['the logo must be an upload or a brand logo', (body) => { body.brands.at(-1).logo = { src: '/images/home/hero.jpeg' } }],
+        ['an unknown upload is refused', (body) => { body.brands.at(-1).logo = { src: '/images/admin/00000000-0000-0000-0000-000000000000.webp' } }],
+        ['a name is required', (body) => { body.brands.at(-1).name = ' ' }],
+        ['the key is checked', (body) => { body.brands.at(-1).slug = '../x' }],
+        ['keys are unique', (body) => { body.brands.push(structuredClone(body.brands.at(-1))) }],
+        ['code brands cannot be removed', (body) => { body.brands.shift() }],
+      ]) {
+        const bad = structuredClone(draft)
+        bad.brands.push(structuredClone(brand))
+        mutate(bad)
+        assert.equal((await save(bad)).status, 422, label)
+      }
+
+      const added = structuredClone(draft)
+      added.brands.unshift({ ...structuredClone(brand), logo: { src: logo.src, width: 1, height: 1 } })
+      const saved = await save(added)
+      assert.equal(saved.status, 200, await saved.clone().text())
+      workspace = await saved.json()
+      const stored = workspace.draft.brands[0]
+      assert.equal(stored.slug, 'nova-skin')
+      assert.equal(stored.custom, true)
+      assert.notEqual(stored.logo.width, 1, 'logo dimensions come from the stored upload')
+      workspace = await (await request('/api/admin/publish', 'POST', { revision: workspace.revision })).json()
+
+      const published = await (await request('/api/content')).json()
+      assert.equal(published.brands[0].slug, 'nova-skin', 'an added brand keeps its place')
+      for (const path of ['/en/brands', '/ar', '/en']) {
+        const html = await (await fetch(server.base + path)).text()
+        assert.ok(html.includes('Nova Skin') && html.includes(logo.src), path)
+        assert.ok(html.includes('href="https://nova.example/" target="_blank" rel="noopener noreferrer"'), path)
+      }
+      assert.equal((await fetch(server.base + logo.src)).status, 200)
+
+      const removed = structuredClone(workspace.draft)
+      removed.brands = removed.brands.filter(entry => entry.slug !== 'nova-skin')
+      workspace = await (await save(removed)).json()
+      workspace = await (await request('/api/admin/publish', 'POST', { revision: workspace.revision })).json()
+      assert.ok(!(await (await fetch(server.base + '/en/brands')).text()).includes('Nova Skin'), 'a removed brand leaves the site')
+    })
     await t.test('real inbox starts empty, persists records, and prevents stale status updates', async () => {
       assert.deepEqual(await (await request('/api/admin/enquiries')).json(), [])
       const response = await request('/api/admin/enquiries', 'POST', { name: 'QA enquiry', email: 'qa@example.com', message: 'Locally generated integration test' })

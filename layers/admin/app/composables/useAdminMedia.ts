@@ -46,6 +46,9 @@ export function useAdminMedia() {
     for (const partner of draft.value!.partners) {
       if (partner.logo.src.startsWith('/images/admin/')) add(partner.logo.src, t('admin.media.logoOf', { name: partner.nameEn || partner.nameAr || t('admin.team.unnamed') }))
     }
+    for (const brand of draft.value!.brands) {
+      if (brand.custom && brand.logo) add(brand.logo.src, t('admin.media.logoOf', { name: brand.name }))
+    }
     for (const logo of siteLogos) add((draft.value!.logos[logo.id] ?? logo.file).src, t('admin.media.logoOf', { name: logo.name || t('admin.team.unnamed') }))
     return places
   })
