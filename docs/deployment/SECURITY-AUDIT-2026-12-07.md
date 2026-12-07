@@ -40,7 +40,15 @@ the page is read-only for editors), L1 (locked answers like a wrong password,
 with the same scrypt work), L2 (60 sign-ins a minute site-wide), L3 (media
 row checked first), L4 (`ip-limit` logged once per address per window), I2
 (server refuses to start in production without `NUXT_ADMIN_ORIGIN`).
-Open, need server work or owner decisions: H1, H2, H3, M3, M4, L5, I1.
+Applied on the server (2026-12-07): H3 (kernel 5.14.0-741.29.1, rebooted);
+H2 in part (nftables per-address limits on 80/443: at most 100 open and 30
+new connections a second, IPv6 per /64; file `deploy/server/nftables/binz-guard.nft`);
+L5 (`X-Powered-By` removed, `Timeout 60` for the site). M3 is mostly
+covered already: `binz_guard` drops 21, 2077–2082, 2086, 2095, 3306, 8080
+and 8443; only plaintext POP3/IMAP (110/143) stay open.
+Open: H1 (Cloudflare, DNS decision), H2 page caching (rendering is ~20 ms a
+page; a cache must never store draft previews, so it needs its own change),
+M3 (110/143), M4 (off-server copy to confirm), I1 (security.txt contact, HSTS).
 
 ## Verified as good
 

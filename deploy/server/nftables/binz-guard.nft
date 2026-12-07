@@ -1,0 +1,52 @@
+# /etc/nftables/binz-guard.nft (included from /etc/sysconfig/nftables.conf)
+# Apply live without a gap: nft -f <(printf 'flush table inet binz_guard\ninclude "/etc/nftables/binz-guard.nft"\n')
+table inet binz_guard {
+    # Per-client web limits (IPv6 counted per /64). Generous for real
+    # visitors and shared office addresses; they stop one address from
+    # flooding Apache with connections.
+    set web_conn4 { type ipv4_addr; flags dynamic; size 65535; }
+    set web_conn6 { type ipv6_addr; flags dynamic; size 65535; }
+    set web_rate4 { type ipv4_addr; flags dynamic, timeout; timeout 2m; size 65535; }
+    set web_rate6 { type ipv6_addr; flags dynamic, timeout; timeout 2m; size 65535; }
+
+    chain inbound {
+        type filter hook input priority 10; policy drop;
+
+        iifname "lo" accept
+
+        ct state invalid drop
+        ct state established,related accept
+
+        ip protocol icmp accept
+        meta l4proto ipv6-icmp accept
+
+        # At most 100 open connections per client address...
+        tcp dport { 80, 443 } ct state new add @web_conn4 { ip saddr ct count over 100 } counter reject with tcp reset
+        tcp dport { 80, 443 } ct state new add @web_conn6 { ip6 saddr and ffff:ffff:ffff:ffff:: ct count over 100 } counter reject with tcp reset
+        # ...and at most 30 new connections a second (bursts of 90).
+        tcp dport { 80, 443 } ct state new update @web_rate4 { ip saddr limit rate over 30/second burst 90 packets } counter drop
+        tcp dport { 80, 443 } ct state new update @web_rate6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate over 30/second burst 90 packets } counter drop
+
+        # SSH, HTTP, HTTPS, cPanel, WHM, Nydus
+        tcp dport { 22, 80, 443, 2083, 2087, 2224 } accept
+
+        # DNS - temporary
+        tcp dport 53 accept
+        udp dport 53 accept
+
+        # Mail services - temporary
+        tcp dport { 25, 110, 143, 465, 587, 993, 995, 2096, 4190 } accept
+
+        counter drop
+    }
+
+    # Binzomah corporate site: only Apache (nobody, uid 65534) and root may
+    # open the Nitro backend on loopback. Other local accounts (e.g. future
+    # WooCommerce PHP-FPM users) are refused so they cannot bypass ModSecurity
+    # or forge X-Forwarded-For. 3101 is the deploy-time candidate port.
+    chain app_backend {
+        type filter hook output priority 10; policy accept;
+        oifname "lo" tcp dport { 3100, 3101 } meta skuid { 0, 65534 } accept
+        oifname "lo" tcp dport { 3100, 3101 } counter reject with tcp reset
+    }
+}
