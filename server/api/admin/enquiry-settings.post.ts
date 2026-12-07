@@ -1,10 +1,10 @@
-import { requireSession } from '../../cms/auth'
+import { requireOwner } from '../../cms/admins'
 import { limitedJson, invalid } from '../../cms/http'
 import { audit, readSettings, settingsView } from '../../cms/enquiry-settings'
 
 /** Turn the public form and/or email notifications on or off. Booleans only. */
 export default defineEventHandler(async (event) => {
-  const { db, session } = requireSession(event, true)
+  const { db, session } = requireOwner(event, true)
   const body = await limitedJson(event, 1024)
   const changes: Record<string, number> = {}
   for (const [key, column] of [['formEnabled', 'form_enabled'], ['notifyEnabled', 'notify_enabled']] as const) {

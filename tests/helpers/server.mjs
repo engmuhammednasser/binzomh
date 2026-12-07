@@ -13,6 +13,8 @@ export async function startServer(origin, overrides = {}) {
   delete env.NUXT_PUBLIC_SITE_URL
   delete env.NITRO_UNIX_SOCKET
   if (origin) env.NUXT_PUBLIC_SITE_URL = origin
+  // Production builds refuse to start the dashboard without a fixed origin.
+  env.NUXT_ADMIN_ORIGIN ??= `http://127.0.0.1:${port}`
   const child = spawn(process.execPath, ['.output/server/index.mjs'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   let output = ''
   try {

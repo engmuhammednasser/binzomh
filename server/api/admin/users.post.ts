@@ -45,6 +45,7 @@ export default defineEventHandler(async (event) => {
     if (!userByEmail(db, email)) throw createError({ statusCode: 404, statusMessage: 'Account not found' })
     // Setting the lock's end to now also stops older failures from counting.
     db.prepare('UPDATE users SET locked_until = ? WHERE email = ?').run(Date.now(), email)
+    db.prepare('DELETE FROM account_locks WHERE email = ?').run(email)
     audit(db, session.email, 'user.unlock', { email })
   }
   else if (body.action === 'remove') {

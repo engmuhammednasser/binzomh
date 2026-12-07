@@ -6,6 +6,9 @@ definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 const { t, locale } = useI18n()
 const store = useAdminEnquirySettings()
 const { settings, busy, error, notice } = store
+const { session } = useAdminSession()
+// Who is emailed customers' details is for owners only (the API enforces it too).
+const readOnly = computed(() => busy.value || session.value?.role !== 'owner')
 await store.refresh()
 
 useHead({ title: () => t('admin.enquirySettings.heading') })
@@ -58,6 +61,13 @@ const when = (iso: string | null) => (iso ? formatReceived(iso, locale.value) : 
       {{ notice }}
     </p>
 
+    <p
+      v-if="session?.role !== 'owner'"
+      class="message"
+    >
+      {{ t('admin.enquirySettings.ownersOnly') }}
+    </p>
+
     <div
       v-if="settings"
       class="sections"
@@ -79,7 +89,7 @@ const when = (iso: string | null) => (iso ? formatReceived(iso, locale.value) : 
           <input
             type="checkbox"
             :checked="settings.formEnabled"
-            :disabled="busy || !settings.formWired"
+            :disabled="readOnly || !settings.formWired"
             @change="store.setForm(checked($event))"
           >
           <span>{{ t('admin.enquirySettings.form.toggle') }}</span>
@@ -103,7 +113,7 @@ const when = (iso: string | null) => (iso ? formatReceived(iso, locale.value) : 
           <input
             type="checkbox"
             :checked="settings.notifyEnabled"
-            :disabled="busy"
+            :disabled="readOnly"
             @change="store.setNotify(checked($event))"
           >
           <span>{{ t('admin.enquirySettings.notify.toggle') }}</span>
@@ -145,12 +155,12 @@ const when = (iso: string | null) => (iso ? formatReceived(iso, locale.value) : 
               dir="ltr"
               maxlength="254"
               required
-              :disabled="busy || full"
+              :disabled="readOnly || full"
             >
           </label>
           <button
             class="admin-btn admin-btn--primary"
-            :disabled="busy || full"
+            :disabled="readOnly || full"
           >
             {{ t('admin.enquirySettings.recipients.add') }}
           </button>
@@ -184,11 +194,11 @@ const when = (iso: string | null) => (iso ? formatReceived(iso, locale.value) : 
                   dir="ltr"
                   maxlength="254"
                   required
-                  :disabled="busy"
+                  :disabled="readOnly"
                 >
                 <button
                   class="admin-btn admin-btn--small admin-btn--primary"
-                  :disabled="busy"
+                  :disabled="readOnly"
                 >
                   {{ t('admin.enquirySettings.recipients.save') }}
                 </button>
@@ -210,7 +220,7 @@ const when = (iso: string | null) => (iso ? formatReceived(iso, locale.value) : 
                 <input
                   type="checkbox"
                   :checked="item.enabled"
-                  :disabled="busy"
+                  :disabled="readOnly"
                   :aria-label="t('admin.enquirySettings.recipients.enabledLabel', { email: item.email })"
                   @change="store.update(item.id, { enabled: checked($event) })"
                 >
@@ -243,7 +253,7 @@ const when = (iso: string | null) => (iso ? formatReceived(iso, locale.value) : 
                 <span class="recipient__confirm">{{ t('admin.enquirySettings.recipients.confirmRemove', { email: item.email }) }}</span>
                 <button
                   class="admin-btn admin-btn--small admin-btn--danger"
-                  :disabled="busy"
+                  :disabled="readOnly"
                   @click="remove(item.id)"
                 >
                   {{ t('admin.enquirySettings.recipients.confirm') }}
@@ -266,14 +276,14 @@ const when = (iso: string | null) => (iso ? formatReceived(iso, locale.value) : 
                 <button
                   v-if="editingId !== item.id"
                   class="admin-btn admin-btn--small"
-                  :disabled="busy"
+                  :disabled="readOnly"
                   @click="startEdit(item.id, item.email)"
                 >
                   {{ t('admin.enquirySettings.recipients.edit') }}
                 </button>
                 <button
                   class="admin-btn admin-btn--small"
-                  :disabled="busy"
+                  :disabled="readOnly"
                   @click="removingId = item.id; editingId = null"
                 >
                   {{ t('admin.enquirySettings.recipients.remove') }}

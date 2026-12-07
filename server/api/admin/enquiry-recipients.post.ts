@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { requireSession } from '../../cms/auth'
+import { requireOwner } from '../../cms/admins'
 import { limitedJson, invalid, stringValue } from '../../cms/http'
 import { audit, readSettings, recipientEmail, settingsView } from '../../cms/enquiry-settings'
 
@@ -11,7 +11,7 @@ interface RecipientRow { id: string, email: string, enabled: number }
  * unique; the list is capped by enquiry_settings.max_recipients.
  */
 export default defineEventHandler(async (event) => {
-  const { db, session } = requireSession(event, true)
+  const { db, session } = requireOwner(event, true)
   const body = await limitedJson(event, 2048)
   const now = Date.now()
   const find = (id: unknown): RecipientRow => {

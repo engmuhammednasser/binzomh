@@ -526,6 +526,7 @@
     },
     "enquirySettings": {
       "heading": "Enquiry settings",
+      "ownersOnly": "Only owners can change these settings and recipients.",
       "intro": "Choose whether the website form is open and who is emailed about new enquiries.",
       "form": {
         "heading": "Website contact form",
@@ -658,7 +659,7 @@
       "unlock": "Unlock",
       "summary": "Last 24 hours: {failed} failed attempts from {addresses} addresses.",
       "summaryLocked": "Locked accounts: {n}.",
-      "limits": "Limits: 8 attempts per address in 15 minutes, then that address waits 15 minutes. 5 wrong passwords for one account in 15 minutes lock it for 15 minutes, from any address; an owner can unlock it here.",
+      "limits": "Limits: 8 attempts per address in 15 minutes, then that address waits 15 minutes. 5 wrong passwords for one account in 15 minutes lock it for 15 minutes for that address only, so others (the real admin) can still sign in; an owner can unlock it here.",
       "failedOnly": "Show failed attempts only",
       "noFailures": "No failed attempts recorded.",
       "reasons": {

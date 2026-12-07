@@ -1,0 +1,74 @@
+# Security audit — 2026-12-07
+
+Scope: application code (server API, sign-in, uploads, CSP, client rendering
+of CMS data), the live site from outside (headers, TLS, exposed paths,
+redirects, CORS), the server read-only (Apache, ModSecurity, firewall,
+SSH, kernel, services, backups) and dependencies. No load or attack traffic
+was sent to production; DDoS resilience is assessed from configuration.
+
+## Summary
+
+The application itself is in good shape: no critical or high findings in
+the code. The main risk is **availability under a flood (DDoS)**: there is
+no edge network in front of the single origin server, no per-address HTTP
+rate limit and no connection-limiting firewall, and every public page is
+rendered by one Node process. A pending **critical kernel update** also
+needs a reboot.
+
+| # | Severity | Area | Finding | Fix (needs approval?) |
+|---|---|---|---|---|
+| H1 | High | DDoS | No CDN/edge in front of the server; one origin IP takes all traffic. Volumetric attacks cannot be absorbed on the server itself | Put Cloudflare (free plan or higher) in front: proxied DNS, "Under attack" mode available, rate-limit rules. **DNS change — owner decision** |
+| H2 | High | DDoS | Every public page is rendered on request by one Node process (MemoryMax 768 MB). No per-IP request rate limit in Apache, no connection limit in the firewall (CSF/LFD not installed; nftables only accepts ports) | Cache public pages (Nitro route cache / SWR, invalidated on publish); per-IP connection and request limits (CSF `CT_LIMIT`/`SYNFLOOD`/`PORTFLOOD` or nftables meters); ModSecurity DoS rules. **Server change** |
+| H3 | High | OS | Critical kernel security update pending (ALSA-2026:105696, kernel 5.14.0-741.29.1); 7 days uptime | Install and reboot in a quiet window. **Reboot — owner approval** |
+| M1 | Medium | Sign-in | 5 wrong passwords from any address lock an account for 15 min; repeating it keeps any admin (owners too) locked out | Count failures per account **and address**, or use a growing delay; notify owners on lock |
+| M2 | Medium | Privilege | Editors can add enquiry-notification recipients (`enquiry-recipients.post.ts`, `enquiry-settings.post.ts` use `requireSession`), i.e. route customers' personal data to any outside address | Require `requireOwner` for recipient and notification changes |
+| M3 | Medium | Exposure | Public services not needed by the site: FTP 21, plaintext POP3/IMAP 110/143, non-TLS cPanel/WHM/Webmail 2082/2086/2095, WebDAV 2077–2080 | Close unused ports / force TLS-only variants in WHM. **Server change** |
+| M4 | Medium | Recovery | CMS database backups are kept only on the same server (daily/weekly in `app/shared/backups`) | Copy backups off the server (encrypted) and test a restore |
+| L1 | Low | Sign-in | A locked account answers 429 immediately (no scrypt), so lock state and account existence are detectable | Same 401 response and timing for locked accounts |
+| L2 | Low | CPU | scrypt (64 MiB, ~100 ms) runs for every unauthenticated login; spread across many addresses it can occupy Node's worker threads | Global cap on concurrent logins (site-wide limit like the contact form) |
+| L3 | Low | CPU | `/images/admin/<uuid>.webp` parses the whole published workspace before checking the file exists | Look up the media row first; cache published paths per revision |
+| L4 | Low | Storage | `logins` keeps every refused attempt for 180 days; a distributed flood adds many rows | Log `ip-limit` refusals once per window; prune `attempts` periodically |
+| L5 | Low | Info | `X-Powered-By: Nuxt` header; `Timeout 180` in Apache | Remove the header; lower `Timeout` to ~60 s |
+| I1 | Info | Hardening | No `/.well-known/security.txt`; HSTS without `includeSubDomains`/preload | Add security.txt; extend HSTS after checking subdomains |
+| I2 | Info | Config | Origin check falls back to the request Host if `NUXT_ADMIN_ORIGIN` is empty (set in production) | Fail at startup in production when it is empty |
+
+## Status
+
+Fixed in code (branch `security/audit-code-fixes`): M1 (lock per account
+and address, `account_locks` table), M2 (owner-only recipients and switches;
+the page is read-only for editors), L1 (locked answers like a wrong password,
+with the same scrypt work), L2 (60 sign-ins a minute site-wide), L3 (media
+row checked first), L4 (`ip-limit` logged once per address per window), I2
+(server refuses to start in production without `NUXT_ADMIN_ORIGIN`).
+Open, need server work or owner decisions: H1, H2, H3, M3, M4, L5, I1.
+
+## Verified as good
+
+- TLS 1.2/1.3 only, valid certificate (until 2027-02-28); HTTP and `www`
+  redirect to `https://binzomahcosmetics.com`.
+- Headers: CSP with script hashes, HSTS, `X-Frame-Options: DENY`,
+  `nosniff`, Referrer-Policy, Permissions-Policy; no CORS on the public API;
+  TRACE refused.
+- No exposed files: `.env`, `.git`, `package.json`, `.htaccess` → 403;
+  database, build output, server-status → 404.
+- Apache: event MPM, `RequestReadTimeout` set (slow-request protection),
+  `KeepAliveTimeout 3`, ModSecurity on with OWASP CRS, narrowly scoped
+  exclusions; `Authorization` stripped before the app.
+- SSH: key-only, root login off; cPHulk enabled; SYN cookies on.
+- App service: runs as its own user, `ProtectSystem=strict`, `PrivateTmp`,
+  `NoNewPrivileges`, memory and task limits, restarts on failure; bound to
+  127.0.0.1 and guarded by the `binz_guard` nftables table.
+- Code: hashed session tokens with idle/absolute expiry; CSRF + exact Origin
+  on every mutation; owner-only account management; scrypt with dummy work
+  for unknown users; streamed body limits; uploads re-encoded by sharp with
+  pixel limits and size quotas; contact form with per-client/day/site limits
+  and honeypot; http(s)-only URLs from the CMS; no `v-html`; no secrets in git.
+- Dependencies: no high/critical advisories in shipped code (remaining ones
+  are build-time only and documented in `scripts/audit.mjs`).
+
+## Not covered
+
+The enquiry mailer script (`enquiry-notify.mjs`) for header injection (its
+input is already stripped of control characters), cPanel/WHM account
+security, mail server configuration, and an actual load test (should be run
+against a staging copy, never production).
