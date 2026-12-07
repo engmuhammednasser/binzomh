@@ -11,7 +11,7 @@ test('enquiry settings: recipients, switches, test email, retry, authorization a
   const path = resolve(`.data/enquiry-settings-${randomUUID()}.sqlite`)
   const db = openDatabase(path)
   const password = randomUUID() + randomUUID()
-  db.prepare('INSERT INTO users VALUES(?,?)').run('owner@example.com', await hashPassword(password))
+  db.prepare('INSERT INTO users(email,password) VALUES(?,?)').run('owner@example.com', await hashPassword(password))
   db.close()
   const env = { NUXT_ADMIN_ENABLED: 'true', NUXT_ADMIN_DB_PATH: path, NUXT_ADMIN_SECURE_COOKIES: 'false', NUXT_ADMIN_TRUST_PROXY: 'true', NUXT_PUBLIC_CONTACT_FORM_ENDPOINT: '/api/contact' }
   let server = await startServer(undefined, env)

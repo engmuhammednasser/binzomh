@@ -12,7 +12,7 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
   const path = resolve(`.data/admin-api-${randomUUID()}.sqlite`)
   const db = openDatabase(path)
   const password = randomUUID() + randomUUID()
-  db.prepare('INSERT INTO users VALUES(?,?)').run('owner@example.com', await hashPassword(password))
+  db.prepare('INSERT INTO users(email,password) VALUES(?,?)').run('owner@example.com', await hashPassword(password))
   db.close()
   const env = { NUXT_ADMIN_ENABLED: 'true', NUXT_ADMIN_DB_PATH: path, NUXT_ADMIN_SECURE_COOKIES: 'false' }
   let server = await startServer(undefined, env)
@@ -321,6 +321,63 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       workspace = await (await request('/api/admin/publish', 'POST', { revision: workspace.revision })).json()
       assert.ok(!(await (await fetch(server.base + '/en/brands')).text()).includes('Nova Skin'), 'a removed brand leaves the site')
     })
+    await t.test('owners manage accounts; usernames sign in; every sign-in is logged', async () => {
+      const users = body => request('/api/admin/users', 'POST', body)
+      let view = await (await request('/api/admin/users')).json()
+      assert.deepEqual(view.users.map(user => [user.email, user.role]), [['owner@example.com', 'owner']], 'accounts from before roles are owners')
+      // Earlier steps signed in once and failed once; neither stores a password.
+      assert.ok(view.logins.some(entry => entry.ok && entry.email === 'owner@example.com'))
+      assert.ok(view.logins.some(entry => !entry.ok && entry.email === 'owner@example.com'))
+      assert.ok(view.logins.every(entry => entry.ip && !JSON.stringify(entry).includes(password)))
+
+      const editorPassword = randomUUID()
+      for (const [label, body] of [
+        ['short password', { action: 'add', email: 'editor@example.com', username: 'editor1', password: 'short', role: 'editor' }],
+        ['bad username', { action: 'add', email: 'editor@example.com', username: 'a b', password: editorPassword, role: 'editor' }],
+        ['bad email', { action: 'add', email: 'editor', username: 'editor1', password: editorPassword, role: 'editor' }],
+        ['bad role', { action: 'add', email: 'editor@example.com', username: 'editor1', password: editorPassword, role: 'root' }],
+        ['self removal', { action: 'remove', email: 'owner@example.com' }],
+      ]) assert.equal((await users(body)).status, 422, label)
+      assert.equal((await users({ action: 'add', email: 'editor@example.com', username: 'editor1', password: editorPassword, role: 'editor' })).status, 200)
+      assert.equal((await users({ action: 'add', email: 'other@example.com', username: 'EDITOR1', password: editorPassword, role: 'editor' })).status, 409, 'usernames are unique, any case')
+      assert.equal((await users({ action: 'username', email: 'owner@example.com', username: 'site.owner' })).status, 200)
+
+      // The editor signs in with the username, and is not allowed here.
+      const ownerCookie = cookie
+      const ownerCsrf = csrf
+      // A sign-in replaces the session its request carries, so send none.
+      cookie = ''
+      const signIn = await request('/api/admin/login', 'POST', { email: 'Editor1', password: editorPassword }, { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36' } })
+      assert.equal(signIn.status, 200)
+      const editorSession = await signIn.json()
+      assert.deepEqual([editorSession.username, editorSession.role], ['editor1', 'editor'])
+      cookie = signIn.headers.get('set-cookie').split(';')[0]
+      csrf = editorSession.csrf
+      assert.equal((await request('/api/admin/users')).status, 403)
+      assert.equal((await users({ action: 'remove', email: 'owner@example.com' })).status, 403)
+      assert.equal((await request('/api/admin/workspace')).status, 200, 'editors still manage content')
+      const editorCookie = cookie
+      cookie = ownerCookie
+      csrf = ownerCsrf
+
+      view = await (await request('/api/admin/users')).json()
+      const latest = view.logins[0]
+      assert.deepEqual([latest.ok, latest.email, latest.username], [true, 'editor@example.com', 'editor1'])
+      assert.match(latest.agent, /Chrome/)
+      assert.ok(view.users.find(user => user.email === 'editor@example.com').lastLogin)
+      // A failed attempt for an unknown name records no identifier.
+      assert.equal((await request('/api/admin/login', 'POST', { email: 'typed-secret', password: 'x' })).status, 401)
+      view = await (await request('/api/admin/users')).json()
+      assert.equal(view.logins[0].email, null)
+      assert.ok(!JSON.stringify(view).includes('typed-secret'))
+
+      // Removing an account signs it out at once.
+      assert.equal((await users({ action: 'remove', email: 'editor@example.com' })).status, 200)
+      cookie = editorCookie
+      assert.equal((await request('/api/admin/workspace')).status, 401)
+      cookie = ownerCookie
+      assert.equal((await request('/api/admin/session')).status, 200)
+    })
     await t.test('real inbox starts empty, persists records, and prevents stale status updates', async () => {
       assert.deepEqual(await (await request('/api/admin/enquiries')).json(), [])
       const response = await request('/api/admin/enquiries', 'POST', { name: 'QA enquiry', email: 'qa@example.com', message: 'Locally generated integration test' })
@@ -364,7 +421,7 @@ test('login throttle keys on the proxy-appended client address only when a proxy
   const path = resolve(`.data/admin-proxy-${randomUUID()}.sqlite`)
   const db = openDatabase(path)
   const password = randomUUID() + randomUUID()
-  db.prepare('INSERT INTO users VALUES(?,?)').run('owner@example.com', await hashPassword(password))
+  db.prepare('INSERT INTO users(email,password) VALUES(?,?)').run('owner@example.com', await hashPassword(password))
   db.close()
   const server = await startServer(undefined, { NUXT_ADMIN_ENABLED: 'true', NUXT_ADMIN_DB_PATH: path, NUXT_ADMIN_SECURE_COOKIES: 'false', NUXT_ADMIN_TRUST_PROXY: 'true' })
   const login = (forwardedFor, secret = 'wrong') => fetch(`${server.base}/api/admin/login`, {

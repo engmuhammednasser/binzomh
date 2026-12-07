@@ -36,6 +36,17 @@ export function openDatabase(path: string) {
     CREATE INDEX IF NOT EXISTS notification_deliveries_enquiry ON notification_deliveries(enquiry_id);
     -- Who changed which enquiry setting, when. No secrets, no customer data.
     CREATE TABLE IF NOT EXISTS settings_audit (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+    -- Every dashboard sign-in attempt: when, from which address and browser,
+    -- which account (when the name matched one), and whether it succeeded.
+    -- Never a password, and never what was typed for an unknown account.
+    CREATE TABLE IF NOT EXISTS logins (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, ok INTEGER NOT NULL CHECK(ok IN (0,1)), email TEXT, ip TEXT NOT NULL, agent TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS logins_at ON logins(at);
   `)
+  // Accounts created before usernames and roles existed are owners.
+  const columns = new Set((db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map(column => column.name))
+  if (!columns.has('username')) db.exec('ALTER TABLE users ADD COLUMN username TEXT COLLATE NOCASE')
+  if (!columns.has('role')) db.exec(`ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner' CHECK(role IN ('owner','editor'))`)
+  if (!columns.has('created')) db.exec('ALTER TABLE users ADD COLUMN created INTEGER NOT NULL DEFAULT 0')
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users(username COLLATE NOCASE)')
   return db
 }

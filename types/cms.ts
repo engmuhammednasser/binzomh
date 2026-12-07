@@ -60,7 +60,11 @@ export interface WorkspaceResponse {
   publishedRevision: number
   history: Revision[]
 }
-export interface AdminSession { email: string, csrf: string }
+export interface AdminSession { email: string, csrf: string, username: string | null, role: 'owner' | 'editor' }
+export interface AdminUsersView {
+  users: { email: string, username: string | null, role: 'owner' | 'editor', created: string | null, lastLogin: string | null }[]
+  logins: { id: number, at: string, ok: boolean, email: string | null, username: string | null, ip: string, agent: string }[]
+}
 export interface Enquiry {
   id: string
   name: string
