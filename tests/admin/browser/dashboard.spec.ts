@@ -199,7 +199,12 @@ test('media library uploads can replace a logo and a page image, and restoring s
   await uploads.click()
   const before = await page.locator('.library__grid > li').count()
   await page.locator('.library input[type=file]').setInputFiles(['public/logos/partners/nahdi.png'])
+  // A finished upload resets the filter to "All"; wait for it (the Uploads
+  // count goes up) before filtering again, or that reset can land after
+  // the click and the grid shows every image.
+  await expect(uploads.locator('.library__count')).toHaveText(String(before + 1))
   await uploads.click()
+  await expect(uploads).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.library__grid > li')).toHaveCount(before + 1)
   await expect(page.locator('.library__grid > li').first()).toContainText('Not used')
 
