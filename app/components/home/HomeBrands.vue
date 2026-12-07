@@ -3,7 +3,10 @@ import type { HomeBrandsContent, BrandContent } from '~~/types/content'
 
 defineProps<{ content: HomeBrandsContent, brands: BrandContent[] }>()
 
+const { t } = useI18n()
 const assetUrl = useAssetUrl()
+// A brand links to its own site in a new tab; one without a site is not a link.
+const linkTo = (url?: string) => url ? { href: url, target: '_blank', rel: 'noopener noreferrer' } : {}
 </script>
 
 <template>
@@ -28,11 +31,10 @@ const assetUrl = useAssetUrl()
           class="brands__row"
         >
           <MotionReveal :delay="index * 90">
-            <a
-              :href="brand.website || '#'"
-              :target="brand.website ? '_blank' : undefined"
-              :rel="brand.website ? 'noopener noreferrer' : undefined"
-              class="brands__link"
+            <component
+              :is="brand.website ? 'a' : 'div'"
+              v-bind="linkTo(brand.website)"
+              :class="brand.website ? 'brands__link' : 'brands__tile'"
             >
               <img
                 v-if="brand.logo"
@@ -48,7 +50,11 @@ const assetUrl = useAssetUrl()
                 v-else
                 class="brands__name-fallback"
               >{{ brand.name }}</span>
-            </a>
+              <span
+                v-if="brand.website"
+                class="visually-hidden"
+              >{{ t('common.newTab') }}</span>
+            </component>
           </MotionReveal>
         </li>
       </ul>
@@ -108,7 +114,8 @@ const assetUrl = useAssetUrl()
    more room to read clearly than a text-row layout would. The three cards
    share one grid row and stretch to fill the container width evenly. See
    docs/unresolved-content-approvals.md item 1 for the scoped approval. */
-.brands__link {
+.brands__link,
+.brands__tile {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -151,7 +158,8 @@ const assetUrl = useAssetUrl()
     --brands-gap: var(--space-3);
   }
 
-  .brands__link {
+  .brands__link,
+  .brands__tile {
     block-size: 6rem;
     padding: var(--space-3);
   }

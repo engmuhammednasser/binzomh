@@ -29,6 +29,22 @@ function verifySeo(html, path, origin, title, description) {
   assert.ok(tags.some(tag => tag.includes('name="description"') && tag.includes(`content="${escapeHtml(description)}"`)), 'Localized description')
 }
 
+// Every brand link on a page (cards and footer) goes to that brand's own
+// site in a new tab; a brand without one is never a link, and no link
+// leads to a brand profile page.
+function assertBrandLinks(html, locale) {
+  const anchors = [...html.matchAll(/<a\b[^>]*>/g)].map(match => match[0])
+  for (const brand of brandProfiles) {
+    assert.ok(html.includes(escapeHtml(brand.name)), brand.name)
+    if (!brand.website) continue
+    const links = anchors.filter(tag => tag.includes(`href="${brand.website}"`))
+    assert.ok(links.length >= 2, `${brand.name}: card and footer link out`)
+    for (const tag of links) assert.ok(tag.includes('target="_blank"') && tag.includes('rel="noopener noreferrer"'), tag)
+  }
+  assert.ok(!anchors.some(tag => tag.includes('href="#"')), 'No placeholder links')
+  assert.ok(!anchors.some(tag => tag.includes(`href="/${locale}/brands/`)), 'No brand profile links')
+}
+
 for (const origin of ['https://binzomah.net', 'https://preview.binzomah.example']) {
   test(`brand and network routes render bilingual content and SEO at ${origin}`, { timeout: 30000 }, async () => {
     const server = await startServer(origin)
@@ -39,7 +55,6 @@ for (const origin of ['https://binzomah.net', 'https://preview.binzomah.example'
         const pages = [
           { stem: '/brands', title: brands.title, description: brands.description },
           { stem: '/network', title: network.title, description: network.description },
-          ...brandProfiles.map(brand => ({ stem: `/brands/${brand.slug}`, title: brand.name, description: brands.detail.description.replace('{brand}', brand.name), brand })),
         ]
         for (const page of pages) {
           const path = `/${locale}${page.stem}`
@@ -52,39 +67,23 @@ for (const origin of ['https://binzomah.net', 'https://preview.binzomah.example'
           assert.equal((html.match(/<h1\b/g) || []).length, 1, path)
           assert.equal((html.match(/<[a-z]+-[a-z-]+\b/g) || []).length, 0, 'No unresolved custom components')
           verifySeo(html, path, origin, page.title, page.description)
-          if (page.brand) {
-            assert.equal(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)[1].replace(/<[^>]*>/g, '').trim(), page.brand.name)
-            assert.ok(html.includes(brands.detail.missingIntroduction))
-            assert.ok(html.includes(brands.detail.missingRelationship))
-            assert.ok(html.includes(brands.detail.missingImage))
-            assert.ok(!html.includes('class="brand-detail__ranges"'))
-            assert.ok(!html.includes('src="/images/brands/'))
-            assert.ok(html.includes(`href="/${locale}/contact?brand=${page.brand.slug}"`))
-            assert.ok(html.includes(brands.detail.enquiryLabel.replace('{brand}', page.brand.name)))
-          }
-          else if (page.stem === '/brands') {
-            // Roster cards link out to each brand's own site, or "#" until it has one.
-            for (const brand of brandProfiles) {
-              const site = brand.website
-              assert.ok(html.includes(site ? `href="${site}" target="_blank" rel="noopener noreferrer"` : 'href="#"'), brand.slug)
-            }
-            assert.ok(html.includes('href="https://embryolisse-sa.com/"'))
+          if (page.stem === '/brands') {
+            assertBrandLinks(html, locale)
             assert.ok(html.includes(brands.rosterNotice))
             // Every brand, logo-only ones included, shows with its logo and name.
             for (const brand of brandProfiles) {
               assert.ok(html.includes(brand.logo.src), brand.logo.src)
               assert.ok(html.includes(escapeHtml(brand.name)), brand.name)
             }
-            const linked = [...html.matchAll(new RegExp(`href="/${locale}/brands/([^"/]+)"`, 'g'))].map(match => match[1])
-            assert.ok(linked.every(slug => brandProfiles.some(brand => brand.slug === slug)), linked.join())
           }
           else {
+            // The hero and its channel jump links were removed (2026-10-27);
+            // the page title stays as the h1, for screen readers only.
+            assert.equal(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)[1].trim(), escapeHtml(network.title))
             for (const channel of network.channels) {
               assert.ok(html.includes(`id="${channel.id}"`))
               assert.ok(html.includes(escapeHtml(channel.name)))
-              assert.ok(html.includes(`href="#${channel.id}"`))
             }
-            assert.ok(html.includes(network.reach.note))
             assert.ok(!html.includes(network.partners.pendingBody))
             assert.ok(html.includes('class="network-partners__logos"'))
             assert.ok(html.includes(network.partners.note))
@@ -99,21 +98,23 @@ for (const origin of ['https://binzomah.net', 'https://preview.binzomah.example'
             assert.ok(!/70\+|3000\+|100\+|50%/.test(html))
           }
         }
-        for (const slug of ['unknown-brand', 'constructor', 'Embryolisse']) {
+        // The homepage teaser links out the same way /brands does.
+        const home = await fetch(`${server.base}/${locale}`, { redirect: 'manual' })
+        assert.equal(home.status, 200)
+        assertBrandLinks(await home.text(), locale)
+        // Brands have no profile pages (removed 2026-10-27), roster or not.
+        for (const slug of [...brandProfiles.map(brand => brand.slug), 'unknown-brand', 'constructor', 'Embryolisse']) {
           const response = await fetch(`${server.base}/${locale}/brands/${slug}`, { redirect: 'manual', headers: { accept: 'text/html' } })
           assert.equal(response.status, 404, `/${locale}/brands/${slug}`)
           const html = await response.text()
           const htmlTag = html.match(/<html\b[^>]*>/)[0]
           assert.ok(htmlTag.includes(`lang="${locale === 'ar' ? 'ar-SA' : 'en-US'}"`))
           assert.ok(htmlTag.includes(`dir="${locale === 'ar' ? 'rtl' : 'ltr'}"`))
-          assert.ok(!html.includes('rel="canonical"'), 'Unknown brands must not become indexable profile pages')
+          assert.ok(!html.includes('rel="canonical"'), 'Brand paths must not become indexable profile pages')
         }
       }
       const sitemap = await (await fetch(`${server.base}/sitemap.xml`)).text()
-      for (const brand of brandProfiles) {
-        for (const locale of ['en', 'ar']) assert.ok(sitemap.includes(`<loc>${origin}/${locale}/brands/${brand.slug}</loc>`))
-      }
-      assert.doesNotMatch(sitemap, /unknown-brand|constructor/)
+      assert.doesNotMatch(sitemap, /\/brands\//)
       assert.doesNotMatch(server.output, /\[Vue warn\]|\[unhandledRejection\]|\[request error\]/)
     }
     finally {

@@ -55,7 +55,8 @@
     "comingSoon": "Content for this page is being prepared and reviewed.",
     "gallery": "Gallery",
     "pauseMotion": "Pause animation",
-    "resumeMotion": "Resume animation"
+    "resumeMotion": "Resume animation",
+    "newTab": "(opens in a new tab)"
   },
   "brand": {
     "view": "View Brand"

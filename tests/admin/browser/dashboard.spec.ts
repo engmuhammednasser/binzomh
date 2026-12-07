@@ -2,9 +2,19 @@ import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
 /** Navigate and wait for hydration, so typed input is not wiped when Vue takes over. */
+// Server-rendered controls ignore clicks and typing until Vue hydrates
+// them, and a slow CI runner gets there first. Wait after every load.
+async function hydrated(page: Page) {
+  await page.waitForFunction(() => {
+    const root = document.querySelector('#__nuxt') as (Element & { __vue_app__?: { config: { globalProperties: { $nuxt?: { isHydrating?: boolean } } } } }) | null
+    return root?.__vue_app__?.config.globalProperties.$nuxt?.isHydrating === false
+  })
+}
+
 async function visit(page: Page, url: string) {
   await page.goto(url)
   await page.waitForLoadState('networkidle')
+  await hydrated(page)
 }
 
 async function signIn(page: Page) {
@@ -26,6 +36,7 @@ test('all dashboard pages render in English and Arabic without hydration errors 
   for (const locale of ['en', 'ar']) {
     for (const path of ['', '/pages', '/contact-info', '/brands', '/team', '/enquiries', '/media', '/media?tab=logos']) {
       const response = await page.goto(`/${locale}/admin${path}`)
+      await hydrated(page)
       expect(response?.status()).toBe(200)
       await expect(page.locator('.admin')).toBeVisible()
       await expect(page.locator('h1')).toHaveCount(1)
@@ -51,9 +62,11 @@ test('page copy survives navigation and reload; saving and publishing stay separ
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Draft saved')
   await page.reload()
+  await hydrated(page)
   await expect(field).toHaveValue(value)
   const visitor = await context.newPage()
   await visitor.goto('/en')
+  await hydrated(visitor)
   await expect(visitor.locator('h1')).not.toContainText(value)
   const previewPromise = context.waitForEvent('page')
   await page.getByRole('link', { name: 'Preview saved draft' }).click()
@@ -65,9 +78,11 @@ test('page copy survives navigation and reload; saving and publishing stay separ
   await page.getByRole('button', { name: 'Confirm publication', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('now live')
   await visitor.reload()
+  await hydrated(visitor)
   await expect(visitor.locator('h1')).toContainText(value)
   const fromLogin = await context.newPage()
   await fromLogin.goto('/en/admin/login')
+  await hydrated(fromLogin)
   await fromLogin.locator('.login__brand').click()
   await expect(fromLogin.locator('h1')).toContainText(value)
   await fromLogin.close()
@@ -84,6 +99,7 @@ test('two tabs cannot overwrite each other; failed saves keep local input', asyn
   await visit(page, '/en/admin/pages')
   const other = await context.newPage()
   await other.goto('/en/admin/pages')
+  await hydrated(other)
   const field = (page: Page) => page.getByRole('textbox', { name: 'Opening section — Main heading — English', exact: true })
   const original = await field(page).inputValue()
   await field(page).fill('First tab draft')
@@ -112,6 +128,7 @@ test('manual enquiry can be searched, marked replied and reopened after reload',
   await page.getByRole('button', { name: 'Mark as replied' }).click()
   await expect(page.locator('#enquiry-detail')).toContainText('Replied')
   await page.reload()
+  await hydrated(page)
   await expect(page.locator('#enquiry-detail')).toContainText('Replied')
   await page.getByRole('button', { name: 'Archive', exact: true }).click()
   await expect(page.locator('#enquiry-detail')).toContainText('Archived')
@@ -161,6 +178,7 @@ test('team and brand text edits remain in the shared draft after changing editor
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Draft saved')
   await page.reload()
+  await hydrated(page)
   await page.getByRole('button', { name: /^Edit/ }).first().click()
   await expect(introduction).toHaveValue('Private brand draft')
   await introduction.fill('')
@@ -184,6 +202,7 @@ test('gallery upload, descriptions, ordering and removal survive saves', async (
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Draft saved')
   await page.reload()
+  await hydrated(page)
   await expect(page.locator('.gallery__list > li').first().getByRole('textbox', { name: 'Alt text (English)' })).toHaveValue('Gallery photo 2')
   expect(await page.locator('.gallery__list img').evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true)
   await page.locator('.gallery__list > li').first().getByRole('button', { name: /Remove picture/ }).click()
@@ -219,6 +238,7 @@ test('media library uploads can replace a logo and a page image, and restoring s
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Draft saved')
   await page.reload()
+  await hydrated(page)
   await expect(zoa).toContainText('Replaced')
   expect(await zoa.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth > 0)).toBe(true)
   await zoa.getByRole('button', { name: /Restore original/ }).click()
@@ -310,6 +330,7 @@ test('team members and partner logos can be added, placed and reordered', async 
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Draft saved')
   await page.reload()
+  await hydrated(page)
   await expect(members.locator('.people > li').nth(1)).toContainText('Browser Test Member')
   await expect(logos.nth(count - 1)).toContainText('Browser Test Pharmacy')
 
@@ -441,6 +462,7 @@ test('enquiry settings: add, reject duplicate and invalid, edit, disable, test a
   await edited.getByLabel(`Notifications for orders.${tag}@example.test`).uncheck()
   await expect(page.getByRole('status')).toContainText('Recipient updated.')
   await page.reload()
+  await hydrated(page)
   await expect(page.locator('.recipient', { hasText: `orders.${tag}@example.test` }).getByRole('checkbox')).not.toBeChecked()
   await page.locator('.recipient', { hasText: `orders.${tag}@example.test` }).getByRole('button', { name: 'Send test' }).click()
   await expect(page.getByRole('status')).toContainText(`Test queued for orders.${tag}@example.test`)

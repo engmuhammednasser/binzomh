@@ -9,7 +9,7 @@ const base = (process.env.E2E_BASE_PATH || '/').replace(/\/$/, '')
 const files = readdirSync(root, { recursive: true }).filter(file => file.endsWith('.html'))
 
 test('all generated HTML contains a CSP matching its actual bootstrap scripts', () => {
-  assert.ok(files.length >= 19, 'Expected both locales and the language entry page')
+  assert.ok(files.length >= 15, 'Expected both locales and the language entry page')
   for (const file of files) {
     const html = readFileSync(join(root, file), 'utf8')
     const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1]
@@ -24,7 +24,7 @@ test('sitemap entries resolve to localized HTML with matching canonical URLs', (
   const sitemap = readFileSync(join(root, 'sitemap.xml'), 'utf8')
   const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])
   assert.equal(new Set(urls).size, urls.length)
-  assert.ok(urls.length >= 18)
+  assert.ok(urls.length >= 12)
   for (const url of urls) {
     const path = new URL(url).pathname
     assert.ok(path.startsWith(`${base}/en`) || path.startsWith(`${base}/ar`), path)

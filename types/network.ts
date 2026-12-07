@@ -11,11 +11,8 @@ export interface NetworkChannel {
 
 export interface NetworkPageContent extends NetworkContent {
   description: string
-  eyebrow: string
   channelsHeading: string
-  channelsLabel: string
   channels: NetworkChannel[]
-  reach: { heading: string, body: string, note: string }
   partners: {
     heading: string
     body: string

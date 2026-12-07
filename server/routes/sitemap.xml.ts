@@ -1,10 +1,9 @@
 import { absoluteSiteUrl } from '../../shared/utils/site-url'
 import { assetUrl } from '../../shared/utils/asset-url'
-import { brandProfiles } from '../../content/brands'
 
 export default defineEventHandler((event) => {
   const config = useRuntimeConfig(event)
-  const paths = ['', '/about', '/brands', '/capabilities', '/network', '/contact', ...brandProfiles.map(brand => `/brands/${brand.slug}`)]
+  const paths = ['', '/about', '/brands', '/capabilities', '/network', '/contact']
   const escapeXml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   // path is joined under app.baseURL (see shared/utils/asset-url.ts) before
   // becoming absolute — these URLs are hand-built here, not routed through

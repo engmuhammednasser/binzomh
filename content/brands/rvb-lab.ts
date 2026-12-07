@@ -1,7 +1,8 @@
 import type { BrandProfile } from '~~/types/brands'
 
 // Logo approved 2026-09-22 (docs/unresolved-content-approvals.md item 1);
-// introduction, relationship, image and official link remain unapproved.
+// introduction, relationship and image remain unapproved. No official
+// link (item 2, 2026-10-27), so the brand is shown but never a link.
 export const rvbLabBrand: BrandProfile = {
   status: 'draft',
   slug: 'rvb-lab',

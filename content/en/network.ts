@@ -4,10 +4,7 @@ export const networkContent: NetworkPageContent = {
   status: 'draft',
   title: 'Our Network',
   description: 'Explore Binzomah’s distribution channels in Saudi Arabia: pharmacies, e-commerce, cosmetics stores, hospitals and wholesale.',
-  eyebrow: 'Connected through distribution',
-  intro: 'Connecting brands with the channels that serve the Saudi market.',
   channelsHeading: 'Different channels. A shared market.',
-  channelsLabel: 'Explore our customer channels',
   channels: [
     { id: 'pharmacies', name: 'Pharmacies', description: 'Beauty and health care products within the pharmacy retail channel.', icon: 'pharmacy' },
     { id: 'e-commerce', name: 'E-Commerce', description: 'Online retail as part of the customer-channel mix.', icon: 'e-commerce' },
@@ -15,11 +12,6 @@ export const networkContent: NetworkPageContent = {
     { id: 'hospitals', name: 'Hospitals', description: 'Hospital purchasing and healthcare customer channels.', icon: 'hospital' },
     { id: 'wholesale', name: 'Wholesale', description: 'Business-to-business supply through wholesale channels.', icon: 'wholesale' },
   ],
-  reach: {
-    heading: 'A network defined by the customers it serves.',
-    body: 'Binzomah connects beauty and health care brands with customer channels in Saudi Arabia. The channel mix brings pharmacy, digital, specialist retail, healthcare and wholesale into one distribution network.',
-    note: 'These are customer and distribution channels, not locations owned by Binzomah.',
-  },
   partners: {
     heading: 'Clients & partners',
     body: 'A selection of the pharmacy, e-commerce, cosmetics-store, healthcare and wholesale channels represented in Binzomah’s company profile.',

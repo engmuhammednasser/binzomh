@@ -24,6 +24,15 @@ const assetUrl = useAssetUrl()
 
 <template>
   <div class="network-experience">
+    <!--
+      The page's only h1, kept for screen readers and search engines: the
+      hero that showed it was removed at the team's request (2026-10-27),
+      and the partner logos open the page on their own.
+    -->
+    <h1 class="visually-hidden">
+      {{ content.title }}
+    </h1>
+
     <section class="network-partners surface-alt">
       <BaseContainer>
         <MotionReveal class="network-partners__head">
@@ -114,87 +123,15 @@ const assetUrl = useAssetUrl()
     </section>
 
     <!--
-      Surface rhythm: partners (alt) → hero (base) → channels (alt) →
-      reach (base) → enquiry (inverse). The partner logos lead, so the
-      client roster is the first thing the page shows. The hero and the
-      channel list used to share one inverse wrapper, which put about
-      1650px of unbroken charcoal — two viewport heights — near the top of
-      the page before any other surface appeared.
-
-      The hero keeps its two columns: the statement on one side and the
-      in-page jump nav to the five channels on the other. That nav is why
-      this hero needs no photograph to fill its second column.
+      Surface rhythm: partners (alt) → channels (base) → enquiry (inverse).
+      The hero and the "reach" statement that sat between these were
+      removed at the team's request (2026-10-27); the channels band moved
+      to the base surface so the two remaining bands do not merge.
     -->
-    <header class="network-hero">
-      <BaseContainer>
-        <MotionReveal :delay="0">
-          <p class="text-label text-muted network-hero__eyebrow">
-            {{ content.eyebrow }}
-          </p>
-        </MotionReveal>
-        <div class="network-hero__grid">
-          <div>
-            <MotionReveal :delay="90">
-              <h1 class="text-display">
-                {{ content.title }}
-              </h1>
-            </MotionReveal>
-            <MotionReveal :delay="200">
-              <p class="text-body-lg text-muted network-hero__intro">
-                {{ content.intro }}
-              </p>
-            </MotionReveal>
-          </div>
-          <MotionReveal :delay="150">
-            <nav
-              class="network-hero__nav"
-              :aria-label="content.channelsLabel"
-            >
-              <p class="text-label text-muted">
-                {{ content.channelsLabel }}
-              </p>
-              <a
-                v-for="channel in content.channels"
-                :key="channel.id"
-                :href="`#${channel.id}`"
-              >
-                <span class="network-hero__nav-icon">
-                  <NetworkChannelIcon :name="channel.icon" />
-                </span>
-                <span>{{ channel.name }}</span>
-                <span
-                  class="network-hero__nav-arrow"
-                  aria-hidden="true"
-                >↓</span>
-              </a>
-            </nav>
-          </MotionReveal>
-        </div>
-      </BaseContainer>
-    </header>
-
     <NetworkChannels
       :heading="content.channelsHeading"
       :channels="content.channels"
     />
-
-    <section class="network-reach">
-      <BaseContainer class="network-reach__grid">
-        <MotionReveal>
-          <h2 class="text-h1">
-            {{ content.reach.heading }}
-          </h2>
-        </MotionReveal>
-        <MotionReveal :delay="120">
-          <p class="text-body-lg text-muted">
-            {{ content.reach.body }}
-          </p>
-          <p class="text-small network-reach__note">
-            {{ content.reach.note }}
-          </p>
-        </MotionReveal>
-      </BaseContainer>
-    </section>
 
     <section class="network-enquiry surface-inverse">
       <BaseContainer class="network-enquiry__inner">
@@ -223,77 +160,6 @@ const assetUrl = useAssetUrl()
 </template>
 
 <style scoped>
-.network-hero {
-  padding-block: var(--space-section);
-}
-
-.network-hero__eyebrow {
-  margin-block-end: var(--space-5);
-}
-
-.network-hero__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.6fr);
-  gap: var(--space-9);
-}
-
-.network-hero__intro {
-  max-inline-size: 34rem;
-  margin-block-start: var(--space-5);
-}
-
-.network-hero__nav {
-  padding-inline-start: var(--space-6);
-  border-inline-start: 1px solid var(--color-border);
-}
-
-.network-hero__nav p {
-  margin-block-end: var(--space-5);
-}
-
-.network-hero__nav a {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding-block: var(--space-3);
-  min-block-size: 44px;
-  border-block-end: 1px solid var(--color-border);
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-/* Each channel's icon before its name, in the homepage cards' silver
-   ring. A heavier stroke at this smaller size keeps the line weight the
-   same as the larger icons elsewhere on the page. */
-.network-hero__nav-icon {
-  flex-shrink: 0;
-  display: flex;
-  inline-size: 3rem;
-  block-size: 3rem;
-  padding: var(--space-2);
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background:
-    linear-gradient(var(--color-bg), var(--color-bg)) padding-box,
-    var(--gradient-silver) border-box;
-}
-
-.network-hero__nav-icon svg {
-  inline-size: 100%;
-  block-size: 100%;
-  stroke-width: 2;
-}
-
-.network-hero__nav-arrow {
-  margin-inline-start: auto;
-}
-
-.network-hero__nav a:hover,
-.network-hero__nav a:focus-visible {
-  text-decoration: underline;
-}
-
-.network-reach,
 .network-partners {
   padding-block: var(--space-section);
 }
@@ -324,22 +190,9 @@ const assetUrl = useAssetUrl()
   flex-shrink: 0;
 }
 
-.network-reach__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-9);
-}
-
 .network-partners__head {
   max-inline-size: 34rem;
   margin-block-end: var(--space-7);
-}
-
-.network-reach__note {
-  margin-block-start: var(--space-6);
-  padding-inline-start: var(--space-5);
-  border-inline-start: 2px solid var(--color-border-strong);
 }
 
 .network-partners p {
@@ -444,22 +297,6 @@ const assetUrl = useAssetUrl()
 }
 
 @media (max-width: 767px) {
-  .network-hero__grid,
-  .network-reach__grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-7);
-  }
-
-  /* The rule that separates the jump nav from the statement is an
-     inline-start border while the two sit side by side; stacked, it has
-     to become a top border or it hangs off the side of nothing. */
-  .network-hero__nav {
-    padding-inline-start: 0;
-    padding-block-start: var(--space-6);
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--color-border);
-  }
-
   .network-enquiry__inner {
     flex-direction: column;
     align-items: flex-start;
