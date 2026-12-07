@@ -5,6 +5,17 @@ import { seedWorkspace } from './seed'
 import { invalid, record, stringValue } from './http'
 import { SOCIAL_PLATFORMS, validateEmail, validatePhone, validateSocialUrl } from '#shared/utils/contact-validation'
 
+/** An absolute http(s) address with a dotted host, as typed into the dashboard. */
+function isWebsite(value: string) {
+  try {
+    const url = new URL(value)
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.includes('.') && !url.username && !url.password
+  }
+  catch {
+    return false
+  }
+}
+
 export function validateWorkspace(input: unknown, db: DatabaseSync, publishing = false): Workspace {
   const value = record(input)
   const seed = seedWorkspace()
@@ -33,11 +44,19 @@ export function validateWorkspace(input: unknown, db: DatabaseSync, publishing =
     seed.social[platform] = url
   }
   if (!Array.isArray(value.brands) || value.brands.length !== seed.brands.length) invalid('Invalid brand roster')
-  seed.brands = seed.brands.map((original, index) => {
-    const brand = record((value.brands as unknown[])[index])
-    if (brand.slug !== original.slug) invalid('Invalid brand')
+  // The roster is a fixed set of brands; the dashboard sets their order.
+  const knownBrands = new Map(seed.brands.map(brand => [brand.slug, brand]))
+  seed.brands = (value.brands as unknown[]).map((entry) => {
+    const brand = record(entry)
+    const original = knownBrands.get(String(brand.slug)) ?? invalid('Invalid brand')
+    knownBrands.delete(original.slug)
     original.name = stringValue(brand.name, 'brand name', 150).trim()
     if (!original.name) invalid('Brand name is required')
+    const website = stringValue(brand.website ?? '', 'brand website', 500).trim()
+    if (website && !isWebsite(website)) invalid(`Invalid website: ${original.name}`)
+    original.website = website
+    if (brand.hidden === true) original.hidden = true
+    else delete original.hidden
     for (const field of ['introduction', 'relationship'] as const) {
       if (brand[field] === undefined) continue
       const entry = record(brand[field])

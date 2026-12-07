@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync } from 'node:fs'
 import { siteLogos } from '../content/logos.ts'
-import { brandProfiles, logoOnlyBrands } from '../content/brands/index.ts'
+import { brandProfiles } from '../content/brands/index.ts'
 import { homeContent as homeEn } from '../content/en/home.ts'
 import { homeContent as homeAr } from '../content/ar/home.ts'
 import { networkContent as networkEn } from '../content/en/network.ts'
@@ -14,7 +14,6 @@ test('every logo the site shows is listed once, under its approved file', () => 
     ...brandProfiles.map(brand => brand.logo),
     ...[networkEn, networkAr].flatMap(content => content.partners.names.map(partner => partner.logo)),
     ...[homeEn, homeAr].flatMap(content => (content.network.logos ?? []).map(entry => entry.logo)),
-    ...logoOnlyBrands.map(brand => brand.logo),
   ].filter(Boolean)
   const ids = siteLogos.map(logo => logo.id)
   assert.equal(new Set(ids).size, ids.length)

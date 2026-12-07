@@ -9,7 +9,7 @@ import { networkContent as networkAr } from '../content/ar/network.ts'
 
 test('only the working roster resolves; homepage and detail identities stay aligned', () => {
   assert.deepEqual(brandProfiles.map(({ slug, name }) => [slug, name]), [
-    ['embryolisse', 'Embryolisse'], ['zoa', 'Zoā'], ['rvb-lab', 'RVB LAB'],
+    ['embryolisse', 'Embryolisse'], ['zoa', 'Zoā'], ['rvb-lab', 'RVB LAB'], ['ecowell', 'Ecowell'], ['forte-pharma', 'Forté Pharma'],
   ])
   assert.deepEqual(homeBrandCandidates.map(brand => brand.slug), brandProfiles.map(brand => brand.slug))
   for (const brand of brandProfiles) assert.equal(findBrand(brand.slug), brand)

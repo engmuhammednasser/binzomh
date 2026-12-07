@@ -19,14 +19,6 @@ export interface BrandRange {
   description?: string
 }
 
-/** A brand shown by its logo only. It is not on the roster, so it has no
- *  profile page, no sitemap entry and no contact-form option. */
-export interface LogoOnlyBrand {
-  /** Shared across locales, like roster names. */
-  name: string
-  logo: BrandLogo
-}
-
 export interface BrandProfile extends ContentBase {
   slug: string
   /** The design-approved name is shared across locales; it is not a logo. */
@@ -35,6 +27,10 @@ export interface BrandProfile extends ContentBase {
    *  (approved 2026-09-22). Optional so a future roster entry can ship
    *  before its own logo clears approval. */
   logo?: BrandLogo
+  /** The brand's own site; brand cards link here, or to "#" while empty. */
+  website?: string
+  /** Kept in the dashboard but left off the public site. */
+  hidden?: boolean
   introduction?: BrandField<string>
   relationship?: BrandField<string>
   image?: BrandField<BrandImage>

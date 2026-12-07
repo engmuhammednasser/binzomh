@@ -2,9 +2,9 @@
 import { homeContent as homeEn } from '~~/content/en/home'
 import { homeContent as homeAr } from '~~/content/ar/home'
 
-const { brands, logoBrands, galleryFor } = useManagedSite()
+const { brands, galleryFor } = useManagedSite()
 const galleryImages = computed(() => galleryFor('home'))
-const homeBrandCandidates = computed(() => brands.value.map(({ slug, name, status, logo }) => ({ slug, name, status, logo })))
+const homeBrandCandidates = computed(() => brands.value.map(({ slug, name, status, logo, website }) => ({ slug, name, status, logo, website })))
 
 const content = usePairedContent(homeEn, homeAr, 'home')
 
@@ -20,7 +20,6 @@ usePageSeo(() => content.value.hero.headline, () => content.value.hero.descripti
     <HomeBrands
       :content="content.brands"
       :brands="homeBrandCandidates"
-      :logos="logoBrands"
     />
     <HomeAbout :content="content.about" />
     <HomeCapabilities :content="content.capabilities" />

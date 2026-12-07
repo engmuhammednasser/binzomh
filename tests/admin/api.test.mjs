@@ -140,6 +140,10 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       delete stored.slots['home-capabilities-4']
       stored.brands[0].logo = { src: '/logos/brands/embryolisse.png', width: 630, height: 630 }
       stored.brands[0].name = 'Embryolisse (edited)'
+      // As saved before Ecowell and Forté Pharma joined the roster, and
+      // before brands carried a website or visibility.
+      stored.brands = stored.brands.filter(brand => !['ecowell', 'forte-pharma'].includes(brand.slug))
+      for (const brand of stored.brands) delete brand.website
       connection.prepare('UPDATE workspace SET draft=?, published=? WHERE id=1').run(JSON.stringify(stored), JSON.stringify(stored))
       connection.close()
       const legacy = await (await request('/api/admin/workspace')).json()
@@ -149,6 +153,8 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       assert.equal(legacy.draft.slots['home-capabilities-4'], null)
       assert.deepEqual(legacy.draft.brands[0].logo, original.brands[0].logo, 'the logo file reads from the code')
       assert.equal(legacy.draft.brands[0].name, 'Embryolisse (edited)', 'the edited name is kept')
+      assert.deepEqual(legacy.draft.brands.map(brand => brand.slug), original.brands.map(brand => brand.slug), 'new brands are appended')
+      assert.equal(legacy.draft.brands[0].website, 'https://embryolisse-sa.com/', 'an unsaved website reads from the code')
       const published = await (await request('/api/content')).json()
       assert.deepEqual(published.brands[0].logo, original.brands[0].logo)
       legacy.draft.brands[0].name = original.brands[0].name
@@ -168,6 +174,45 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       assert.ok(html.includes(logo.src))
       assert.ok((await (await fetch(server.base + '/en/brands')).text()).includes(logo.src))
       assert.equal((await fetch(server.base + logo.src)).status, 200)
+    })
+    await t.test('brand order, websites and visibility are validated and published', async () => {
+      const draft = structuredClone(workspace.draft)
+      const save = body => request('/api/admin/workspace', 'PUT', { revision: workspace.revision, draft: body })
+      for (const website of ['javascript:alert(1)', 'not a url', 'https://user:pass@example.com/', 'ftp://example.com/']) {
+        const bad = structuredClone(draft)
+        bad.brands[1].website = website
+        assert.equal((await save(bad)).status, 422, website)
+      }
+      const duplicate = structuredClone(draft)
+      duplicate.brands[1] = structuredClone(duplicate.brands[0])
+      assert.equal((await save(duplicate)).status, 422, 'a brand cannot appear twice')
+      const missing = structuredClone(draft)
+      missing.brands.pop()
+      assert.equal((await save(missing)).status, 422, 'no brand can be dropped')
+
+      const reordered = structuredClone(draft)
+      reordered.brands.reverse()
+      const zoa = reordered.brands.find(brand => brand.slug === 'zoa')
+      zoa.website = '  https://zoa.example/  '
+      reordered.brands.find(brand => brand.slug === 'rvb-lab').hidden = true
+      const saved = await save(reordered)
+      assert.equal(saved.status, 200, await saved.clone().text())
+      workspace = await saved.json()
+      assert.deepEqual(workspace.draft.brands.map(brand => brand.slug), reordered.brands.map(brand => brand.slug))
+      assert.equal(workspace.draft.brands.find(brand => brand.slug === 'zoa').website, 'https://zoa.example/')
+      workspace = await (await request('/api/admin/publish', 'POST', { revision: workspace.revision })).json()
+
+      const published = await (await request('/api/content')).json()
+      assert.deepEqual(published.brands.map(brand => brand.slug), reordered.brands.filter(brand => !brand.hidden).map(brand => brand.slug), 'hidden brands stay off the site')
+      const html = await (await fetch(server.base + '/en/brands')).text()
+      const names = [...html.matchAll(/<bdi[^>]*>([^<]*)<\/bdi><\/h2>/g)].map(match => match[1])
+      assert.deepEqual(names, published.brands.map(brand => brand.name), 'the site follows the saved order')
+      assert.ok(html.includes('href="https://zoa.example/" target="_blank" rel="noopener noreferrer"'))
+
+      const restored = structuredClone(workspace.draft)
+      restored.brands = draft.brands
+      workspace = await (await save(restored)).json()
+      workspace = await (await request('/api/admin/publish', 'POST', { revision: workspace.revision })).json()
     })
     await t.test('real inbox starts empty, persists records, and prevents stale status updates', async () => {
       assert.deepEqual(await (await request('/api/admin/enquiries')).json(), [])

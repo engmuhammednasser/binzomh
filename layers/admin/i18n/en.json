@@ -121,7 +121,7 @@
     },
     "brands": {
       "heading": "Brands",
-      "intro": "The brand roster shown on the site, with the approval state of each field.",
+      "intro": "Every brand the site shows, in the order it shows them. Use the arrows to reorder, and Edit to change a name, website link or visibility.",
       "logo": "Logo",
       "introduction": "Introduction",
       "relationship": "Relationship",
@@ -129,7 +129,17 @@
       "ranges": "Ranges",
       "name": "Name",
       "noLogo": "No approved logo",
-      "editing": "Editing {name}"
+      "editing": "Editing {name}",
+      "order": "Order",
+      "website": "Website",
+      "visibility": "On the site",
+      "shown": "Shown",
+      "hidden": "Hidden",
+      "noWebsite": "No link yet (#)",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "websiteHelp": "The brand's own site, opened in a new tab. Leave empty to link to # until there is one.",
+      "showOnSite": "Show this brand on the site"
     },
     "team": {
       "heading": "Team & logos",

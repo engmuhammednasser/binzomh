@@ -36,8 +36,10 @@ export function seedWorkspace(): Workspace {
  * rows are rebuilt in the seed's order, since saving expects exactly that
  * list, keeping every saved value whose path still exists.
  *
- * Brands keep only what the dashboard edits (name, introduction,
- * relationship — as validateWorkspace does on save); everything else,
+ * Brands keep only what the dashboard edits (order, name, website,
+ * visibility, introduction, relationship — as validateWorkspace does on
+ * save), in their saved order with any brand added since appended;
+ * everything else,
  * such as the logo file, always reads from the code, so a stored copy
  * never pins a file the code has since replaced.
  */
@@ -48,12 +50,17 @@ export function normalizeWorkspace(workspace: Workspace): Workspace {
     return [page, rows.map(row => saved.get(row.path) ?? row)]
   })) as Workspace['copy']
   const savedBrands = new Map((workspace.brands ?? []).map(brand => [brand.slug, brand]))
-  const brands = seed.brands.map((brand) => {
-    const saved = savedBrands.get(brand.slug)
+  const seedBrands = new Map(seed.brands.map(brand => [brand.slug, brand]))
+  const order = [...savedBrands.keys(), ...seedBrands.keys()].filter((slug, index, all) => seedBrands.has(slug) && all.indexOf(slug) === index)
+  const brands = order.map((slug) => {
+    const brand = seedBrands.get(slug)!
+    const saved = savedBrands.get(slug)
     if (!saved) return brand
     return {
       ...brand,
       name: saved.name,
+      ...(typeof saved.website === 'string' && { website: saved.website }),
+      ...(saved.hidden === true && { hidden: true }),
       ...(saved.introduction && { introduction: saved.introduction }),
       ...(saved.relationship && { relationship: saved.relationship }),
     }
@@ -64,7 +71,7 @@ export function normalizeWorkspace(workspace: Workspace): Workspace {
 /** Approval metadata and unapproved brand copy are never included in the public API. */
 export function publicWorkspace(draft: Workspace): Workspace {
   const data: Workspace = normalizeWorkspace(JSON.parse(JSON.stringify(draft)))
-  data.brands = data.brands.map((brand) => {
+  data.brands = data.brands.filter(brand => !brand.hidden).map((brand) => {
     delete brand.note
     for (const field of ['introduction', 'relationship', 'image', 'ranges'] as const) {
       if (brand[field]?.status !== 'approved') Reflect.deleteProperty(brand, field)

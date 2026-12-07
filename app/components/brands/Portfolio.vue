@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import type { BrandProfile, BrandsPageContent, LogoOnlyBrand } from '~~/types/brands'
+import type { BrandProfile, BrandsPageContent } from '~~/types/brands'
 import { frameAspect } from '~~/shared/utils/site-image'
-import { brandWebsite } from '~~/content/brands'
 
 const { slotFor } = useManagedSite()
 
-defineProps<{ brands: BrandProfile[], logos?: LogoOnlyBrand[], content: BrandsPageContent }>()
+defineProps<{ brands: BrandProfile[], content: BrandsPageContent }>()
 
 // Dynamic src bypasses Nuxt's build-time base-path prefixing (same reason as
 // HomeHero.vue / HomeBrands.vue) — apply it explicitly. See
@@ -53,9 +52,9 @@ const siteImage = useSiteImage()
           >
             <MotionReveal :delay="index * 90">
               <a
-                :href="brandWebsite(brand.slug) ?? '#'"
-                :target="brandWebsite(brand.slug) ? '_blank' : undefined"
-                :rel="brandWebsite(brand.slug) ? 'noopener noreferrer' : undefined"
+                :href="brand.website || '#'"
+                :target="brand.website ? '_blank' : undefined"
+                :rel="brand.website ? 'noopener noreferrer' : undefined"
                 :aria-label="`${content.viewBrand} ${brand.name}`"
                 class="portfolio-roster__card"
               >
@@ -117,44 +116,6 @@ const siteImage = useSiteImage()
             </MotionReveal>
           </li>
         </ol>
-
-        <!--
-          Further brands shown by logo (docs/unresolved-content-approvals.md
-          item 1, 2026-10-15). They are not on the roster and have no
-          profile page, so each card keeps the roster card's shape but is
-          not a link and states no action. The logo stays decorative for
-          the same reason as above: the name under it is real text.
-        -->
-        <ul
-          v-if="logos?.length"
-          class="portfolio-roster__more"
-        >
-          <li
-            v-for="(entry, index) in logos"
-            :key="entry.logo.src"
-            class="portfolio-roster__item"
-          >
-            <MotionReveal :delay="(brands.length + index) * 90">
-              <div class="portfolio-roster__card portfolio-roster__card--static">
-                <span class="portfolio-roster__logo">
-                  <img
-                    :src="assetUrl(entry.logo.src)"
-                    :width="entry.logo.width"
-                    :height="entry.logo.height"
-                    alt=""
-                    aria-hidden="true"
-                    class="portfolio-roster__logo-img"
-                    loading="eager"
-                    decoding="async"
-                  >
-                </span>
-                <span class="portfolio-roster__body">
-                  <h2 class="text-h4 portfolio-roster__name"><bdi>{{ entry.name }}</bdi></h2>
-                </span>
-              </div>
-            </MotionReveal>
-          </li>
-        </ul>
       </BaseContainer>
     </section>
 
@@ -332,18 +293,22 @@ const siteImage = useSiteImage()
   margin-block-end: var(--space-7);
 }
 
+/* Three cards to a row, each one third wide; a shorter last row is
+   centred so it reads as intentional. */
 .portfolio-roster__grid {
   list-style: none;
   padding: 0;
   margin: 0;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-5);
 }
 
-/* min-inline-size: 0 lets a grid item shrink below its content's
-   intrinsic width instead of forcing the track wider. */
+/* min-inline-size: 0 lets an item shrink below its content's intrinsic
+   width instead of forcing the row wider. */
 .portfolio-roster__item {
+  flex: 0 1 calc((100% - 2 * var(--space-5)) / 3);
   min-inline-size: 0;
 }
 
@@ -365,27 +330,6 @@ const siteImage = useSiteImage()
 .portfolio-roster__card:focus-visible {
   border-color: var(--color-border-strong);
   box-shadow: var(--shadow-sm);
-}
-
-/* Not a link: no hover lift to suggest one. */
-.portfolio-roster__card--static:hover {
-  border-color: var(--color-border);
-  box-shadow: none;
-}
-
-/* Each card is one roster column wide, so the two rows read as one set,
-   and the shorter row is centred so it reads as intentional. */
-.portfolio-roster__more {
-  list-style: none;
-  padding: 0;
-  margin: var(--space-5) 0 0;
-  display: flex;
-  justify-content: center;
-  gap: var(--space-5);
-}
-
-.portfolio-roster__more .portfolio-roster__item {
-  flex: 0 1 calc((100% - 2 * var(--space-5)) / 3);
 }
 
 .portfolio-roster__logo {
@@ -538,17 +482,8 @@ html[dir='rtl'] .portfolio-roster__card:focus-visible .portfolio-roster__arrow {
 }
 
 @media (max-width: 767px) {
-  .portfolio-roster__grid {
-    grid-template-columns: 1fr;
-  }
-
-  /* One column, like the roster above it. */
-  .portfolio-roster__more {
-    flex-direction: column;
-  }
-
-  .portfolio-roster__more .portfolio-roster__item {
-    flex-basis: auto;
+  .portfolio-roster__item {
+    flex-basis: 100%;
   }
 
   .portfolio-enquiry__inner {

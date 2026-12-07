@@ -40,7 +40,7 @@ for (const override of [undefined, 'http://localhost:3000', 'https://staging.bin
       }
       const sitemap = await (await fetch(`${server.base}/sitemap.xml`)).text()
       const locations = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1])
-      assert.equal(locations.length, 18)
+      assert.equal(locations.length, 22) // 2 locales x (6 pages + 5 brands)
       for (const location of locations) assert.equal(new URL(location).origin, origin)
       for (const match of sitemap.matchAll(/href="(.*?)"/g)) assert.equal(new URL(match[1]).origin, origin)
       assert.match(sitemap, /\/ar\/contact<\/loc>/)

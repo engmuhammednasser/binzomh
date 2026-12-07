@@ -20,6 +20,14 @@ function fieldModel(field: 'introduction' | 'relationship', lang: 'en' | 'ar') {
 }
 const draft = reactive({
   name: computed({ get: () => brand.value.name, set: (value) => { brand.value.name = value } }),
+  website: computed({ get: () => brand.value.website ?? '', set: (value: string) => { brand.value.website = value } }),
+  shown: computed({
+    get: () => !brand.value.hidden,
+    set: (value: boolean) => {
+      if (value) delete brand.value.hidden
+      else brand.value.hidden = true
+    },
+  }),
   introEn: fieldModel('introduction', 'en'), introAr: fieldModel('introduction', 'ar'),
   relEn: fieldModel('relationship', 'en'), relAr: fieldModel('relationship', 'ar'),
 })
@@ -54,6 +62,30 @@ function setApproval(field: 'introduction' | 'relationship', approved: boolean) 
         class="admin-field__input"
         type="text"
       >
+    </label>
+
+    <label class="admin-field">
+      <span class="admin-field__label">{{ t('admin.brands.website') }}</span>
+      <input
+        v-model="draft.website"
+        class="admin-field__input"
+        type="url"
+        inputmode="url"
+        dir="ltr"
+        placeholder="https://"
+        aria-describedby="brand-website-help"
+      >
+      <span
+        id="brand-website-help"
+        class="text-small text-muted"
+      >{{ t('admin.brands.websiteHelp') }}</span>
+    </label>
+
+    <label class="admin-field">
+      <span><input
+        v-model="draft.shown"
+        type="checkbox"
+      > {{ t('admin.brands.showOnSite') }}</span>
     </label>
 
     <fieldset class="admin-pair">
