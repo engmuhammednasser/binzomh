@@ -1,9 +1,9 @@
 #!/bin/bash
 # End-to-end test through the real request path: TLS -> Apache (ModSecurity,
-# Basic Auth, preview gate) -> Nitro -> SQLite. Run as root on the server:
+# preview gate) -> Nitro -> SQLite. Run as root on the server:
 #   bash apache-integration.sh
 # The production database is backed up first and restored at the end (also a
-# restore drill). Temporary Basic Auth users and a temporary CMS user are
+# restore drill). A temporary preview Basic Auth user and a temporary CMS user are
 # created with random secrets that are never printed and are removed afterwards.
 set -uo pipefail
 umask 077
@@ -26,16 +26,13 @@ c() { curl -s --resolve "$HOST:443:$IP" --resolve "$HOST:80:$IP" --resolve "www.
 code() { c -o /dev/null -w '%{http_code}' "$@"; }
 
 PV_USER=it-preview-$(rnd 4); PV_PASS=$(rnd 24)
-AD_USER=it-admin-$(rnd 4); AD_PASS=$(rnd 24)
 CMS_EMAIL=it-$(rnd 4)@example.invalid; CMS_PASS=$(rnd 24)
 printf 'user = "%s:%s"\n' "$PV_USER" "$PV_PASS" > "$W/pv.cfg"
-printf 'user = "%s:%s"\n' "$AD_USER" "$AD_PASS" > "$W/ad.cfg"
 printf '{"email":"%s","password":"%s"}' "$CMS_EMAIL" "$CMS_PASS" > "$W/login.json"
-ADM=(-K "$W/ad.cfg" -b "$JAR" -c "$JAR")
+ADM=(-b "$JAR" -c "$JAR")
 
 cleanup() {
   htpasswd -D "$ETC/htpasswd-preview" "$PV_USER" >/dev/null 2>&1
-  htpasswd -D "$ETC/htpasswd-admin" "$AD_USER" >/dev/null 2>&1
   rm -rf -- "$W"
 }
 trap cleanup EXIT
@@ -55,7 +52,6 @@ as_app sh -c 'cd "$1" && sha256sum "$2" > "$2.sha256"' _ "$(dirname "$PRE")" "$(
 users0=$(as_app sqlite3 -readonly "$DB" 'SELECT count(*) FROM users;')
 content0=$(curl -s http://127.0.0.1:3100/api/content | sha256sum | cut -c1-16)
 htpasswd -B -C 12 -i "$ETC/htpasswd-preview" "$PV_USER" < <(printf '%s' "$PV_PASS") 2>/dev/null
-htpasswd -B -C 12 -i "$ETC/htpasswd-admin" "$AD_USER" < <(printf '%s' "$AD_PASS") 2>/dev/null
 as_app CMS_EMAIL="$CMS_EMAIL" CMS_PASS="$CMS_PASS" "$NODE" --input-type=module -e "
   const { openDatabase } = await import('$REL/tools/server/cms/database.ts')
   const { hashPassword } = await import('$REL/tools/server/cms/password.ts')
@@ -76,7 +72,6 @@ expect 'forged preview cookie' 404 "$(code -H 'Cookie: binz_preview=0000' https:
 echo '== preview gate'
 expect 'preview entry without credentials' 401 "$(code https://$HOST/__binzomah-preview)"
 expect 'preview entry with wrong password' 401 "$(code -u "$PV_USER:wrong" https://$HOST/__binzomah-preview)"
-expect 'admin credentials do not open preview' 401 "$(code -K "$W/ad.cfg" https://$HOST/__binzomah-preview)"
 hdr=$(c -D - -o /dev/null -K "$W/pv.cfg" -c "$JAR" https://$HOST/__binzomah-preview | tr -d '\r')
 expect 'preview entry redirects to /en' 'https://binzomahcosmetics.com/en' "$(sed -n 's/^location: //Ip' <<<"$hdr")"
 ck=$(grep -i '^set-cookie: binz_preview=' <<<"$hdr")
@@ -106,20 +101,23 @@ canon=$(c -b "$JAR" -H 'X-Forwarded-Host: evil.example' https://$HOST/en | grep 
 expect 'canonical link (forged X-Forwarded-Host)' 'href="https://binzomahcosmetics.com/en"' "$canon"
 expect 'unknown Host header not proxied' 0 "$(curl -sk --resolve "$HOST:443:$IP" -H 'Host: evil.example' https://$HOST/en | grep -c '__NUXT')"
 
-echo '== Basic Auth coverage of every admin route (preview cookie, no admin creds)'
-for spec in 'GET /en/admin' 'GET /ar/admin' 'GET /en/admin/login' 'GET /ar/admin/media' 'GET /admin' 'GET /EN/Admin' 'GET /en/admin/' 'GET /en//admin' 'GET /%65n/admin' 'GET /en/admin/../admin' 'GET /api/admin/session' 'GET /api/admin/workspace' 'PUT /api/admin/workspace' 'POST /api/admin/login' 'POST /api/admin/logout' 'POST /api/admin/publish' 'POST /api/admin/restore' 'GET /api/admin/preview' 'GET /api/admin/enquiries' 'POST /api/admin/enquiries' 'PATCH /api/admin/enquiries' 'GET /api/admin/media' 'POST /api/admin/media' 'GET /API/ADMIN/session' 'GET /api//admin/session' 'GET /%61pi/admin/session' 'GET /en?preview=1' 'GET /ar/brands?x=1&preview=1'; do
+echo '== Without a CMS session no admin route opens (no Basic Auth layer since 2026-12-07)'
+for spec in 'GET /api/admin/session' 'GET /api/admin/workspace' 'PUT /api/admin/workspace' 'POST /api/admin/logout' 'POST /api/admin/publish' 'POST /api/admin/restore' 'GET /api/admin/preview' 'GET /api/admin/enquiries' 'PATCH /api/admin/enquiries' 'GET /api/admin/media' 'POST /api/admin/media' 'GET /api/admin/users' 'POST /api/admin/users' 'GET /API/ADMIN/session' 'GET /api//admin/session' 'GET /%61pi/admin/session' 'GET /en?preview=1' 'GET /ar/brands?x=1&preview=1'; do
   m=${spec%% *}; p=${spec#* }
-  r=$(c -o /dev/null -w '%{http_code}' --path-as-is -X "$m" -b "$JAR" "https://$HOST$p")
-  expect "unauthenticated $m $p" 401 "$r"
+  r=$(c -o /dev/null -w '%{http_code}' --path-as-is -X "$m" -H "Origin: https://$HOST" -b "$JAR" "https://$HOST$p")
+  case $r in 401|403|404) ok "no session $m $p ($r)" ;; *) bad "no session $m $p ($r)" ;; esac
 done
-realm=$(c -D - -o /dev/null -b "$JAR" https://$HOST/api/admin/session | tr -d '\r' | sed -n 's/^www-authenticate: //Ip')
-expect 'realm' 'Basic realm="Binzomah CMS"' "$realm"
+for p in /en/admin /ar/admin /ar/admin/media /admin /EN/Admin /en/admin/ /en//admin /%65n/admin /en/admin/../admin /en/admin/users; do
+  r=$(c -o "$W/page.html" -w '%{http_code}' --path-as-is -b "$JAR" "https://$HOST$p")
+  if grep -q 'admin-panel' "$W/page.html"; then bad "dashboard rendered without a session: $p ($r)"; else ok "no dashboard without a session: $p ($r)"; fi
+done
+expect 'no Basic Auth challenge on the dashboard' '' "$(c -D - -o /dev/null -b "$JAR" https://$HOST/api/admin/session | tr -d '\r' | sed -n 's/^www-authenticate: //Ip')"
+expect 'dashboard login page opens directly' 200 "$(code -b "$JAR" https://$HOST/en/admin/login)"
 expect 'preview credentials do not open the CMS' 401 "$(code -K "$W/pv.cfg" -b "$JAR" https://$HOST/api/admin/session)"
 expect 'public /api/content needs no auth' 200 "$(code -b "$JAR" https://$HOST/api/content)"
 expect 'public home needs no auth' 200 "$(code -b "$JAR" https://$HOST/ar)"
 
-echo '== CMS through Apache (Basic Auth + session + CSRF)'
-expect 'Basic Auth passes; app still requires its own session' 401 "$(code "${ADM[@]}" https://$HOST/api/admin/session)"
+echo '== CMS through Apache (session + CSRF)'
 expect 'dashboard login page' 200 "$(code "${ADM[@]}" https://$HOST/en/admin/login)"
 expect 'login with foreign Origin' 403 "$(code "${ADM[@]}" -H 'Origin: https://evil.example' -H 'Content-Type: application/json' --data-binary @"$W/login.json" https://$HOST/api/admin/login)"
 L=$(c "${ADM[@]}" -D "$W/login.h" -H "Origin: https://$HOST" -H 'Content-Type: application/json' --data-binary @"$W/login.json" https://$HOST/api/admin/login)
@@ -218,7 +216,7 @@ expect 'media after restore' 0 "$(as_app sqlite3 -readonly "$DB" 'SELECT count(*
 expect 'published content identical to before the test' "$content0" "$(curl -s http://127.0.0.1:3100/api/content | sha256sum | cut -c1-16)"
 expect 'throttle state cleared' 0 "$(as_app sqlite3 -readonly "$DB" 'SELECT count(*) FROM attempts;')"
 rm -rf --one-file-system -- "$TESTED"
-htpasswd -D "$ETC/htpasswd-preview" "$PV_USER" >/dev/null 2>&1; htpasswd -D "$ETC/htpasswd-admin" "$AD_USER" >/dev/null 2>&1
-expect 'temporary Basic Auth users removed' 0 "$(cat "$ETC/htpasswd-preview" "$ETC/htpasswd-admin" | grep -c '^it-')"
+htpasswd -D "$ETC/htpasswd-preview" "$PV_USER" >/dev/null 2>&1
+expect 'temporary preview Basic Auth user removed' 0 "$(grep -c '^it-' "$ETC/htpasswd-preview")"
 echo "== $PASS passed, $FAIL failed"
 exit $((FAIL > 0))

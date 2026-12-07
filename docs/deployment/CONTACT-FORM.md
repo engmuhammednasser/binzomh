@@ -26,8 +26,8 @@ dashboard, then switch notifications on.
 ## Dashboard: managing recipients
 
 URL: **https://binzomahcosmetics.com/en/admin/enquiry-settings** (Arabic:
-`/ar/admin/enquiry-settings`). Sign in first with the "Binzomah CMS"
-Basic Auth prompt (`cms-gate`), then the CMS owner login.
+`/ar/admin/enquiry-settings`). Sign in with your dashboard account (email
+or username); there is no separate Basic Auth prompt since 2026-12-07.
 
 1. **Add:** type the address under *Recipients* and choose **Add
    recipient**. It is lower-cased and must be unique; at most 10.

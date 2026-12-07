@@ -15,7 +15,7 @@ ModSecurity → Basic Auth → Nitro) is tested through the restricted preview
 | SEC-01 | Medium | Fixed in code, verified locally | Behind a reverse proxy, every login attempt arrives from the proxy's socket address, so the 8-per-15-minutes throttle is shared by all clients. Anyone can lock the owner out indefinitely by sending 8 wrong passwords every 15 minutes. |
 | SEC-02 | High (dependency) | Fixed, verified in the build | `vue-i18n` ≤ 11.4.13 (GHSA-83rm-6c8r-g728, XSS via `srcdoc` with `escapeParameter`) shipped in the runtime. The project uses neither `escapeParameter` nor `srcdoc`, so it was not exploitable here, but it is patched anyway. |
 | SEC-03 | Medium | Fixed, verified on the host | A Node port on `127.0.0.1` is reachable by every local account (future WooCommerce PHP-FPM users), which bypasses ModSecurity, and the trusted `X-Forwarded-For` lets them dodge the throttle. |
-| SEC-04 | Medium | Mitigated (not MFA) | Single owner account with no MFA. Compensating control: Apache Basic Auth with separate credentials in front of every CMS route (verified, 28 routes). Native TOTP is planned in `MFA-PLAN.md`. |
+| SEC-04 | Medium | Open (owner accepted) | No MFA on dashboard accounts. The Apache Basic Auth compensating control was removed on 2026-12-07 at the owner's request, for ease of use; the dashboard now relies on its own sign-in (per-IP throttle, session, CSRF, Origin check), owner-only account management and a sign-in log. Native TOTP is planned in `MFA-PLAN.md`. |
 | SEC-05 | Low (availability) | Fixed, verified | Real CRS blocks of legitimate CMS calls: 911100 (PUT/PATCH) and 920420 (raw image body). Request-body limits did **not** block (`ProcessPartial`). Narrow exclusions are listed below. |
 | SEC-08 | Medium | Fixed, verified | Candidate checks and the pre-deploy backup ran release code as `binzomah` without the service sandbox, so a malicious release could reach `public_html`, mail and the rest of the account before go-live. Both now run in transient systemd units with the service sandbox. |
 | SEC-09 | Medium | Fixed, verified | Failure alerts were addressed to `root`, which cPanel does not deliver ("root cannot accept local mail deliveries"); every alert bounced. They now go to the WHM contact address. |
@@ -129,7 +129,13 @@ from another account; `.env`/DB/backup URL probes; ModSecurity behaviour on
 login, save, upload and publish; TLS and redirects; live header check for
 duplicates.
 
-## Basic Auth layer (temporary, not MFA)
+## Basic Auth layer (removed 2026-12-07)
+
+Removed from `ssl-binzomah-proxy.conf` at the owner's request, so admins
+reach the dashboard login directly. `/etc/binzomah/apache/htpasswd-admin`
+is no longer referenced and can be emptied. What follows describes the layer
+as it was.
+
 
 - Realm "Binzomah CMS", file `/etc/binzomah/apache/htpasswd-admin`
   (root:nobody 0640; directory root:nobody 0750). bcrypt cost 12
