@@ -40,6 +40,13 @@ export default defineEventHandler(async (event) => {
     db.prepare('UPDATE users SET username = ? WHERE email = ?').run(username, email)
     audit(db, session.email, 'user.username', { email, username })
   }
+  else if (body.action === 'unlock') {
+    const email = emailValue(body.email)
+    if (!userByEmail(db, email)) throw createError({ statusCode: 404, statusMessage: 'Account not found' })
+    // Setting the lock's end to now also stops older failures from counting.
+    db.prepare('UPDATE users SET locked_until = ? WHERE email = ?').run(Date.now(), email)
+    audit(db, session.email, 'user.unlock', { email })
+  }
   else if (body.action === 'remove') {
     const email = emailValue(body.email)
     if (email === session.email) invalid('Cannot remove yourself')

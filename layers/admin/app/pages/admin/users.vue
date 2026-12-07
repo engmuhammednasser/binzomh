@@ -29,6 +29,13 @@ function startRename(email: string, username: string | null) {
 async function rename(email: string) {
   if (await store.rename(email, newName.value)) renaming.value = null
 }
+async function unlock(email: string) {
+  await store.unlock(email)
+}
+// The log shows every attempt, or only the failed ones.
+const failedOnly = ref(false)
+const attempts = computed(() => (failedOnly.value ? view.value?.failures : view.value?.logins) ?? [])
+const outcome = (login: { ok: boolean, reason: string | null }) => (login.ok ? t('admin.users.success') : t(`admin.users.reasons.${login.reason ?? 'password'}`))
 async function remove(email: string) {
   if (await store.remove(email)) removing.value = null
 }
@@ -88,6 +95,9 @@ const device = (agent: string) => describeAgent(agent) || t('admin.users.unknown
                   {{ t('admin.users.lastLogin') }}
                 </th>
                 <th scope="col">
+                  {{ t('admin.users.failures') }}
+                </th>
+                <th scope="col">
                   <span class="visually-hidden">{{ t('admin.users.actions') }}</span>
                 </th>
               </tr>
@@ -141,6 +151,21 @@ const device = (agent: string) => describeAgent(agent) || t('admin.users.unknown
                 <td><bdi dir="ltr">{{ user.email }}</bdi></td>
                 <td>{{ t(`admin.users.roles.${user.role}`) }}</td>
                 <td>{{ when(user.lastLogin) }}</td>
+                <td>
+                  <span :class="user.failures ? 'failed' : undefined">{{ user.failures }}</span>
+                  <template v-if="user.lockedUntil">
+                    <span class="locked">{{ t('admin.users.lockedUntil', { time: when(user.lockedUntil) }) }}</span>
+                    <button
+                      type="button"
+                      class="admin-btn admin-btn--small"
+                      :disabled="busy"
+                      @click="unlock(user.email)"
+                    >
+                      {{ t('admin.users.unlock') }}
+                      <span class="visually-hidden">{{ user.email }}</span>
+                    </button>
+                  </template>
+                </td>
                 <td>
                   <div
                     v-if="removing === user.email"
@@ -291,6 +316,25 @@ const device = (agent: string) => describeAgent(agent) || t('admin.users.unknown
         <p class="section__note">
           {{ t('admin.users.loginsNote') }}
         </p>
+        <p
+          class="summary"
+          :class="{ 'summary--alert': view.summary.failed }"
+        >
+          {{ t('admin.users.summary', { failed: view.summary.failed, addresses: view.summary.addresses }) }}
+          <template v-if="view.summary.locked">
+            {{ t('admin.users.summaryLocked', { n: view.summary.locked }) }}
+          </template>
+        </p>
+        <p class="section__note">
+          {{ t('admin.users.limits') }}
+        </p>
+        <label class="filter">
+          <input
+            v-model="failedOnly"
+            type="checkbox"
+          >
+          {{ t('admin.users.failedOnly') }}
+        </label>
         <div class="admin-table-wrap">
           <table class="admin-table">
             <thead>
@@ -314,7 +358,7 @@ const device = (agent: string) => describeAgent(agent) || t('admin.users.unknown
             </thead>
             <tbody>
               <tr
-                v-for="login in view.logins"
+                v-for="login in attempts"
                 :key="login.id"
               >
                 <td>{{ when(login.at) }}</td>
@@ -329,16 +373,16 @@ const device = (agent: string) => describeAgent(agent) || t('admin.users.unknown
                   >{{ t('admin.users.unknownAccount') }}</span>
                 </th>
                 <td :class="login.ok ? undefined : 'failed'">
-                  {{ login.ok ? t('admin.users.success') : t('admin.users.failure') }}
+                  {{ outcome(login) }}
                 </td>
                 <td><bdi dir="ltr">{{ login.ip }}</bdi></td>
                 <td :title="login.agent">
                   {{ device(login.agent) }}
                 </td>
               </tr>
-              <tr v-if="!view.logins.length">
+              <tr v-if="!attempts.length">
                 <td colspan="5">
-                  {{ t('admin.users.noLogins') }}
+                  {{ failedOnly ? t('admin.users.noFailures') : t('admin.users.noLogins') }}
                 </td>
               </tr>
             </tbody>
@@ -416,6 +460,28 @@ const device = (agent: string) => describeAgent(agent) || t('admin.users.unknown
 .admin-btn--danger {
   border-color: var(--admin-error-text);
   color: var(--admin-error-text-strong);
+}
+
+.summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.summary--alert,
+.locked {
+  color: var(--admin-warning);
+}
+
+.locked {
+  margin-inline: var(--space-2);
+}
+
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 44px;
+  cursor: pointer;
 }
 
 .failed {

@@ -630,7 +630,6 @@
       "account": "Account",
       "result": "Result",
       "success": "Signed in",
-      "failure": "Failed",
       "ip": "IP address",
       "device": "Browser and device",
       "unknownAccount": "Unknown account",
@@ -639,7 +638,8 @@
       "notices": {
         "added": "{name} was added.",
         "renamed": "Username changed to {name}.",
-        "removed": "{email} was removed."
+        "removed": "{email} was removed.",
+        "unlocked": "{email} was unlocked."
       },
       "errors": {
         "load": "The accounts could not be loaded. Reload the page.",
@@ -652,6 +652,19 @@
         "limit": "The account limit is reached.",
         "self": "You cannot remove your own account.",
         "generic": "That did not work. Try again."
+      },
+      "failures": "Failed (24 h)",
+      "lockedUntil": "Locked until {time}",
+      "unlock": "Unlock",
+      "summary": "Last 24 hours: {failed} failed attempts from {addresses} addresses.",
+      "summaryLocked": "Locked accounts: {n}.",
+      "limits": "Limits: 8 attempts per address in 15 minutes, then that address waits 15 minutes. 5 wrong passwords for one account in 15 minutes lock it for 15 minutes, from any address; an owner can unlock it here.",
+      "failedOnly": "Show failed attempts only",
+      "noFailures": "No failed attempts recorded.",
+      "reasons": {
+        "password": "Failed: wrong password",
+        "ip-limit": "Blocked: too many tries from this address",
+        "locked": "Blocked: account locked"
       }
     },
     "signedInAs": "Signed in as"

@@ -62,6 +62,7 @@ export function useAdminUsers() {
     add: (account: { email: string, username: string, password: string, role: 'owner' | 'editor' }) =>
       post({ action: 'add', ...account }, t('admin.users.notices.added', { name: account.username })),
     rename: (email: string, username: string) => post({ action: 'username', email, username }, t('admin.users.notices.renamed', { name: username })),
+    unlock: (email: string) => post({ action: 'unlock', email }, t('admin.users.notices.unlocked', { email })),
     remove: (email: string) => post({ action: 'remove', email }, t('admin.users.notices.removed', { email })),
   }
 }

@@ -371,6 +371,25 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       assert.equal(view.logins[0].email, null)
       assert.ok(!JSON.stringify(view).includes('typed-secret'))
 
+      // Five wrong passwords lock the account, even for the right password,
+      // until an owner unlocks it; every attempt is in the log with its reason.
+      const editorLogin = pw => request('/api/admin/login', 'POST', { email: 'editor1', password: pw }, { headers: { cookie: '' } })
+      for (let i = 0; i < 5; i++) assert.equal((await editorLogin('wrong-' + i)).status, 401)
+      assert.equal((await editorLogin(editorPassword)).status, 429, 'locked account refuses the right password')
+      view = await (await request('/api/admin/users')).json()
+      const editor = view.users.find(user => user.email === 'editor@example.com')
+      assert.ok(editor.lockedUntil, 'the account shows as locked')
+      assert.ok(editor.failures >= 6)
+      assert.equal(view.summary.locked, 1)
+      assert.ok(view.summary.failed >= 6 && view.summary.addresses >= 1)
+      assert.equal(view.failures[0].reason, 'locked')
+      assert.equal(view.failures[1].reason, 'password')
+      assert.ok(view.failures.every(entry => !entry.ok))
+      assert.equal((await users({ action: 'unlock', email: 'editor@example.com' })).status, 200)
+      assert.equal((await editorLogin(editorPassword)).status, 200, 'unlocked; older failures no longer count')
+      view = await (await request('/api/admin/users')).json()
+      assert.equal(view.users.find(user => user.email === 'editor@example.com').lockedUntil, null)
+
       // Removing an account signs it out at once.
       assert.equal((await users({ action: 'remove', email: 'editor@example.com' })).status, 200)
       cookie = editorCookie
@@ -424,10 +443,12 @@ test('login throttle keys on the proxy-appended client address only when a proxy
   db.prepare('INSERT INTO users(email,password) VALUES(?,?)').run('owner@example.com', await hashPassword(password))
   db.close()
   const server = await startServer(undefined, { NUXT_ADMIN_ENABLED: 'true', NUXT_ADMIN_DB_PATH: path, NUXT_ADMIN_SECURE_COOKIES: 'false', NUXT_ADMIN_TRUST_PROXY: 'true' })
-  const login = (forwardedFor, secret = 'wrong') => fetch(`${server.base}/api/admin/login`, {
+  // Wrong guesses name an unknown account: the per-account lock (tested
+  // above) would otherwise also stop the owner, whatever their address.
+  const login = (forwardedFor, secret) => fetch(`${server.base}/api/admin/login`, {
     method: 'POST',
     headers: { 'origin': server.base, 'content-type': 'application/json', 'x-forwarded-for': forwardedFor },
-    body: JSON.stringify({ email: 'owner@example.com', password: secret }),
+    body: JSON.stringify({ email: secret ? 'owner@example.com' : 'guess@example.com', password: secret ?? 'wrong' }),
   })
   try {
     // An attacker rotates a forged left-hand entry; the proxy-appended last entry stays theirs.
