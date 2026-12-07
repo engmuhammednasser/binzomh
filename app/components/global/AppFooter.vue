@@ -17,7 +17,8 @@ const year = new Date().getFullYear()
 // Same roster the homepage Brands section already renders publicly
 // (content/brands, per docs/unresolved-content-approvals.md item 2 —
 // "may appear as portfolio material in N02 design placeholders"). Text
-// names only, linking to each brand's own site — no logos (item
+// names only, each linking to the brand's own site in a new tab; a brand
+// without one is plain text. No logos (item
 // 1 blocks those) and nothing here that isn't already live elsewhere on
 // the site.
 const brandLinks = homeBrandCandidates
@@ -162,16 +163,25 @@ const socialLabels: Record<SocialPlatform, string> = {
             <p class="text-label app-footer__nav-heading">
               {{ t('nav.brands') }}
             </p>
-            <a
+            <template
               v-for="brand in brandLinks"
               :key="brand.slug"
-              :href="brand.website || '#'"
-              :target="brand.website ? '_blank' : undefined"
-              :rel="brand.website ? 'noopener noreferrer' : undefined"
-              class="app-footer__link"
             >
-              {{ brand.name }}
-            </a>
+              <a
+                v-if="brand.website"
+                :href="brand.website"
+                class="app-footer__link"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {{ brand.name }}
+                <span class="visually-hidden">{{ t('common.newTab') }}</span>
+              </a>
+              <span
+                v-else
+                class="app-footer__link"
+              >{{ brand.name }}</span>
+            </template>
           </nav>
 
           <div
@@ -401,7 +411,8 @@ const socialLabels: Record<SocialPlatform, string> = {
   color: var(--color-text-on-dark);
 }
 
-.app-footer__link:hover {
+/* Links only: a brand without a site shares the look as text. */
+a.app-footer__link:hover {
   text-decoration: underline;
 }
 

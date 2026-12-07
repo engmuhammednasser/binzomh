@@ -271,7 +271,6 @@ export interface CapabilitiesContent extends ContentBase {
 
 export interface NetworkContent extends ContentBase {
   title: string
-  intro: string
 }
 
 export interface ContactContent extends ContentBase {
@@ -335,7 +334,6 @@ export interface BrandContent extends ContentBase {
   relationship?: string
   logo?: BrandLogo
   website?: string
-  officialUrl?: string
 }
 
 export interface PartnerLogo {

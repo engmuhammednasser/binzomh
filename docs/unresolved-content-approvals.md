@@ -35,6 +35,12 @@ mode, not the RVB LAB brand). It was copied byte-for-byte to
 `public/logos/brands/embryolisse.svg` and shows on a transparent
 background in both placements above. Zoā and RVB LAB are unchanged.
 
+**Embryolisse file replaced again (2026-10-27)**, at the project team's
+request: the team supplied the same wordmark without the "E" sigle above
+it (`logo-without3.svg`, viewBox 1300x600). It was copied byte-for-byte
+over `public/logos/brands/embryolisse.svg`, so the path, and with it the
+dashboard's logo key, is unchanged.
+
 **Ecowell and Forté Pharma logos added (2026-10-15)**, at the project
 team's request, as a second row under the three roster cards in **both
 placements above** — the homepage teaser and the `/brands` list — and
@@ -72,6 +78,18 @@ distributor,” or similar contractual language. The profile does not
 establish contractual exclusivity for website publication. Production
 roster, relationship claims, descriptions, and logo approvals remain
 separate requirements; see [brand content rules](../content/brands/README.md).
+
+**Official links approved and profile pages removed (2026-10-27)**, at the
+project team's request. Every place a brand can be clicked — the
+homepage teaser, the `/brands` cards and the footer's brand list — now
+opens the brand's official site in a new tab: Embryolisse at
+`https://embryolisse-sa.com/`, Zoā at `https://zoabeauty-ksa.com/`.
+Any other brand is shown but is not a link: RVB LAB, Ecowell and Forté
+Pharma. Since 2026-12-07 every brand's website is set in the dashboard
+(Brands), which also orders and hides brands; Ecowell and Forté Pharma
+joined the same roster then. The `/brands/[slug]` profile pages are gone
+(their paths return 404 and left the sitemap), and so is their page
+copy. The brands stay on the contact form's brand choice.
 
 ## 3. Imagery
 

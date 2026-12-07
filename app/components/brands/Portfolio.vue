@@ -9,7 +9,10 @@ defineProps<{ brands: BrandProfile[], content: BrandsPageContent }>()
 // Dynamic src bypasses Nuxt's build-time base-path prefixing (same reason as
 // HomeHero.vue / HomeBrands.vue) — apply it explicitly. See
 // shared/utils/asset-url.ts.
+const { t } = useI18n()
 const assetUrl = useAssetUrl()
+// A brand links to its own site in a new tab; one without a site is not a link.
+const linkTo = (url?: string) => url ? { href: url, target: '_blank', rel: 'noopener noreferrer' } : {}
 
 // The hero's file, size and alt come from the image registry
 // (content/images.ts); the brand logos stay on their brand records.
@@ -51,12 +54,12 @@ const siteImage = useSiteImage()
             class="portfolio-roster__item"
           >
             <MotionReveal :delay="index * 90">
-              <a
-                :href="brand.website || '#'"
-                :target="brand.website ? '_blank' : undefined"
-                :rel="brand.website ? 'noopener noreferrer' : undefined"
-                :aria-label="`${content.viewBrand} ${brand.name}`"
+              <component
+                :is="brand.website ? 'a' : 'div'"
+                v-bind="linkTo(brand.website)"
+                :aria-label="brand.website ? `${content.viewBrand} ${brand.name} ${t('common.newTab')}` : undefined"
                 class="portfolio-roster__card"
+                :class="{ 'portfolio-roster__card--static': !brand.website }"
               >
                 <!--
                   The approved production logos, extended to this page by
@@ -104,7 +107,10 @@ const siteImage = useSiteImage()
 
                 <span class="portfolio-roster__body">
                   <h2 class="text-h4 portfolio-roster__name"><bdi>{{ brand.name }}</bdi></h2>
-                  <span class="text-small portfolio-roster__action">
+                  <span
+                    v-if="brand.website"
+                    class="text-small portfolio-roster__action"
+                  >
                     {{ content.viewBrand }}
                     <span
                       class="portfolio-roster__arrow"
@@ -112,7 +118,7 @@ const siteImage = useSiteImage()
                     >↗</span>
                   </span>
                 </span>
-              </a>
+              </component>
             </MotionReveal>
           </li>
         </ol>
@@ -330,6 +336,12 @@ const siteImage = useSiteImage()
 .portfolio-roster__card:focus-visible {
   border-color: var(--color-border-strong);
   box-shadow: var(--shadow-sm);
+}
+
+/* Not a link: no hover lift to suggest one. */
+.portfolio-roster__card--static:hover {
+  border-color: var(--color-border);
+  box-shadow: none;
 }
 
 .portfolio-roster__logo {

@@ -5,11 +5,11 @@ defineProps<{ heading: string, channels: NetworkChannel[] }>()
 </script>
 
 <template>
-  <!-- surface-alt: this band used to share one inverse wrapper with the
-       hero above it — see the surface-rhythm note in Experience.vue. -->
+  <!-- Base surface: it follows the partner logos' alt band directly — see
+       the surface-rhythm note in Experience.vue. -->
   <section
     id="customer-channels"
-    class="network-channels surface-alt"
+    class="network-channels"
     tabindex="-1"
   >
     <BaseContainer>

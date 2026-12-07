@@ -27,7 +27,8 @@ export interface BrandProfile extends ContentBase {
    *  (approved 2026-09-22). Optional so a future roster entry can ship
    *  before its own logo clears approval. */
   logo?: BrandLogo
-  /** The brand's own site; brand cards link here, or to "#" while empty. */
+  /** The brand's own site, opened in a new tab wherever the brand can be
+   *  clicked. A brand without one is shown but is never a link. */
   website?: string
   /** Kept in the dashboard but left off the public site. */
   hidden?: boolean
@@ -47,19 +48,4 @@ export interface BrandsPageContent extends ContentBase {
   enquiryHeading: string
   enquiryBody: string
   enquiryCta: CtaLink
-  detail: {
-    back: string
-    eyebrow: string
-    description: string
-    introductionHeading: string
-    missingIntroduction: string
-    relationshipHeading: string
-    missingRelationship: string
-    imageLabel: string
-    missingImage: string
-    rangesHeading: string
-    enquiryHeading: string
-    enquiryBody: string
-    enquiryLabel: string
-  }
 }

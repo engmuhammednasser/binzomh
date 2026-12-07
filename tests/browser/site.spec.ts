@@ -20,12 +20,11 @@ for (const locale of ['en', 'ar']) {
     page.on('response', (response) => {
       if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`)
     })
-    for (const path of ['', '/about', '/brands', '/brands/embryolisse', '/brands/zoa', '/brands/rvb-lab', '/capabilities', '/network', '/contact']) {
+    for (const path of ['', '/about', '/brands', '/capabilities', '/network', '/contact']) {
       await visit(page, `${locale}${path}`)
       await expect(page.locator('h1')).toHaveCount(1)
       await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr')
-      const activePath = path.startsWith('/brands/') ? '/brands' : path
-      await expect(page.locator('.app-header__link.is-active')).toHaveAttribute('href', `${basePath}${locale}${activePath}`)
+      await expect(page.locator('.app-header__link.is-active')).toHaveAttribute('href', `${basePath}${locale}${path}`)
       await page.locator('footer').scrollIntoViewIfNeeded()
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
     }
@@ -34,10 +33,7 @@ for (const locale of ['en', 'ar']) {
   })
 
   test(`${locale}: brand enquiry preselects a valid editable brand`, async ({ page }) => {
-    await visit(page, `${locale}/brands/zoa`)
-    const enquiry = page.locator('.brand-detail__enquiry a')
-    await expect(enquiry).toHaveAttribute('href', `${basePath}${locale}/contact?brand=zoa`)
-    await enquiry.click()
+    await visit(page, `${locale}/contact?brand=zoa`)
     await expect(page.locator('#contact-brand')).toHaveValue('zoa')
     await page.locator('#contact-brand').selectOption('embryolisse')
     await expect(page.locator('#contact-brand')).toHaveValue('embryolisse')
@@ -48,7 +44,7 @@ for (const locale of ['en', 'ar']) {
 
   test(`${locale}: mobile menu has a visible close, traps focus and restores it`, async ({ page, isMobile }) => {
     test.skip(!isMobile, 'Mobile drawer only')
-    await visit(page, `${locale}/brands/zoa`)
+    await visit(page, `${locale}/brands`)
     const opener = page.locator('.app-header__toggle')
     await opener.click()
     const dialog = page.getByRole('dialog')
