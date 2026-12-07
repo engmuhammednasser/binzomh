@@ -385,6 +385,10 @@ test('owners see the sign-in log and can add, rename and remove an admin', async
   const log = page.getByRole('region', { name: 'Sign-in log' })
   await expect(log.locator('tbody tr').first()).toContainText('Signed in')
   await expect(log.locator('tbody tr').first()).toContainText('127.0.0.1')
+  await expect(log).toContainText('Last 24 hours:')
+  await log.getByLabel('Show failed attempts only').check()
+  await expect(log.locator('tbody')).not.toContainText('Signed in')
+  await log.getByLabel('Show failed attempts only').uncheck()
 
   const form = page.getByRole('region', { name: 'Add an admin' })
   await form.getByLabel(/^Username/).fill('browser.editor')

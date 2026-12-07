@@ -48,5 +48,11 @@ export function openDatabase(path: string) {
   if (!columns.has('role')) db.exec(`ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner' CHECK(role IN ('owner','editor'))`)
   if (!columns.has('created')) db.exec('ALTER TABLE users ADD COLUMN created INTEGER NOT NULL DEFAULT 0')
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users(username COLLATE NOCASE)')
+  // An account locked after repeated wrong passwords, until this time (ms).
+  if (!columns.has('locked_until')) db.exec('ALTER TABLE users ADD COLUMN locked_until INTEGER NOT NULL DEFAULT 0')
+  // Why a sign-in failed: 'password', 'ip-limit' (too many tries from one
+  // address) or 'locked' (the account is locked). Empty for successes.
+  const loginColumns = new Set((db.prepare('PRAGMA table_info(logins)').all() as { name: string }[]).map(column => column.name))
+  if (!loginColumns.has('reason')) db.exec(`ALTER TABLE logins ADD COLUMN reason TEXT NOT NULL DEFAULT ''`)
   return db
 }

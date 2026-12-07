@@ -61,9 +61,23 @@ export interface WorkspaceResponse {
   history: Revision[]
 }
 export interface AdminSession { email: string, csrf: string, username: string | null, role: 'owner' | 'editor' }
+export interface AdminLoginAttempt {
+  id: number
+  at: string
+  ok: boolean
+  /** Why it failed: wrong password, too many tries from the address, or a locked account. */
+  reason: 'password' | 'ip-limit' | 'locked' | null
+  email: string | null
+  username: string | null
+  ip: string
+  agent: string
+}
 export interface AdminUsersView {
-  users: { email: string, username: string | null, role: 'owner' | 'editor', created: string | null, lastLogin: string | null }[]
-  logins: { id: number, at: string, ok: boolean, email: string | null, username: string | null, ip: string, agent: string }[]
+  users: { email: string, username: string | null, role: 'owner' | 'editor', created: string | null, lastLogin: string | null, lockedUntil: string | null, failures: number }[]
+  logins: AdminLoginAttempt[]
+  failures: AdminLoginAttempt[]
+  /** Failed attempts and distinct addresses in the last 24 hours; accounts locked now. */
+  summary: { failed: number, addresses: number, locked: number }
 }
 export interface Enquiry {
   id: string
