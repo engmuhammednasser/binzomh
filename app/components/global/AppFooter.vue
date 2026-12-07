@@ -4,7 +4,6 @@ import { contactContent as contactEn } from '~~/content/en/contact'
 import { contactContent as contactAr } from '~~/content/ar/contact'
 import { homeContent as homeEn } from '~~/content/en/home'
 import { homeContent as homeAr } from '~~/content/ar/home'
-import { brandWebsite } from '~~/content/brands'
 
 const { brands: homeBrandCandidates } = useManagedSite()
 const { social: socialLinks } = useManagedSite()
@@ -166,9 +165,9 @@ const socialLabels: Record<SocialPlatform, string> = {
             <a
               v-for="brand in brandLinks"
               :key="brand.slug"
-              :href="brandWebsite(brand.slug) ?? '#'"
-              :target="brandWebsite(brand.slug) ? '_blank' : undefined"
-              :rel="brandWebsite(brand.slug) ? 'noopener noreferrer' : undefined"
+              :href="brand.website || '#'"
+              :target="brand.website ? '_blank' : undefined"
+              :rel="brand.website ? 'noopener noreferrer' : undefined"
               class="app-footer__link"
             >
               {{ brand.name }}

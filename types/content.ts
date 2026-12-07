@@ -332,6 +332,7 @@ export interface BrandContent extends ContentBase {
   introduction?: string
   relationship?: string
   logo?: BrandLogo
+  website?: string
   officialUrl?: string
 }
 

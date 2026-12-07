@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import type { HomeBrandsContent, BrandContent } from '~~/types/content'
-import type { LogoOnlyBrand } from '~~/types/brands'
-import { brandWebsite } from '~~/content/brands'
 
-defineProps<{ content: HomeBrandsContent, brands: BrandContent[], logos?: LogoOnlyBrand[] }>()
+defineProps<{ content: HomeBrandsContent, brands: BrandContent[] }>()
 
 const assetUrl = useAssetUrl()
 </script>
@@ -31,9 +29,9 @@ const assetUrl = useAssetUrl()
         >
           <MotionReveal :delay="index * 90">
             <a
-              :href="brandWebsite(brand.slug) ?? '#'"
-              :target="brandWebsite(brand.slug) ? '_blank' : undefined"
-              :rel="brandWebsite(brand.slug) ? 'noopener noreferrer' : undefined"
+              :href="brand.website || '#'"
+              :target="brand.website ? '_blank' : undefined"
+              :rel="brand.website ? 'noopener noreferrer' : undefined"
               class="brands__link"
             >
               <img
@@ -55,37 +53,7 @@ const assetUrl = useAssetUrl()
         </li>
       </ul>
 
-      <!--
-        Further brands shown by logo only. They have no profile page, so
-        each is an image rather than a link, with no hover state to suggest
-        otherwise.
-      -->
-      <ul
-        v-if="logos?.length"
-        class="brands__more"
-      >
-        <li
-          v-for="(entry, index) in logos"
-          :key="entry.logo.src"
-          class="brands__more-item"
-        >
-          <MotionReveal :delay="(brands.length + index) * 90">
-            <div class="brands__tile">
-              <img
-                :src="assetUrl(entry.logo.src)"
-                :width="entry.logo.width"
-                :height="entry.logo.height"
-                :alt="entry.name"
-                class="brands__logo-img"
-                decoding="async"
-                loading="lazy"
-              >
-            </div>
-          </MotionReveal>
-        </li>
-      </ul>
-
-      <MotionReveal :delay="(brands.length + (logos?.length ?? 0)) * 90">
+      <MotionReveal :delay="brands.length * 90">
         <p class="text-small text-muted brands__disclaimer">
           {{ content.disclaimer }}
         </p>
@@ -114,15 +82,21 @@ const assetUrl = useAssetUrl()
   max-inline-size: 34rem;
 }
 
+/* Three cards to a row, each one third wide; a shorter last row is
+   centred so it reads as intentional, not unfinished. */
 .brands__list {
+  --brands-gap: var(--space-5);
+
   list-style: none;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--brands-gap);
 }
 
 .brands__row {
+  flex: 0 1 calc((100% - 2 * var(--brands-gap)) / 3);
   min-inline-size: 0;
 }
 
@@ -134,8 +108,7 @@ const assetUrl = useAssetUrl()
    more room to read clearly than a text-row layout would. The three cards
    share one grid row and stretch to fill the container width evenly. See
    docs/unresolved-content-approvals.md item 1 for the scoped approval. */
-.brands__link,
-.brands__tile {
+.brands__link {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -151,24 +124,6 @@ const assetUrl = useAssetUrl()
 .brands__link:hover {
   border-color: var(--color-border-strong);
   box-shadow: var(--shadow-sm);
-}
-
-/* Each tile is one roster card wide, so the two rows read as one set, and
-   the shorter row is centred so it reads as intentional, not unfinished. */
-.brands__more {
-  --brands-gap: var(--space-5);
-
-  list-style: none;
-  padding: 0;
-  display: flex;
-  justify-content: center;
-  gap: var(--brands-gap);
-  margin-block-start: var(--brands-gap);
-}
-
-.brands__more-item {
-  flex: 0 1 calc((100% - 2 * var(--brands-gap)) / 3);
-  min-inline-size: 0;
 }
 
 .brands__logo-img {
@@ -193,15 +148,10 @@ const assetUrl = useAssetUrl()
 
 @media (max-width: 640px) {
   .brands__list {
-    gap: var(--space-3);
-  }
-
-  .brands__more {
     --brands-gap: var(--space-3);
   }
 
-  .brands__link,
-  .brands__tile {
+  .brands__link {
     block-size: 6rem;
     padding: var(--space-3);
   }

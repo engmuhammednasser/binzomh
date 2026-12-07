@@ -1,5 +1,5 @@
 import type { ManagedLogo } from '~~/types/cms'
-import { brandProfiles, logoOnlyBrands } from './brands/index.ts'
+import { brandProfiles } from './brands/index.ts'
 import { homeContent } from './en/home.ts'
 import { networkContent } from './en/network.ts'
 
@@ -24,7 +24,6 @@ export interface SiteLogo {
 
 const entries: SiteLogo[] = [
   ...brandProfiles.flatMap(brand => brand.logo ? [{ id: brand.logo.src as SiteLogo['id'], group: 'brand' as const, name: brand.name, file: { ...brand.logo } }] : []),
-  ...logoOnlyBrands.map(brand => ({ id: brand.logo.src as SiteLogo['id'], group: 'brand' as const, name: brand.name, file: { ...brand.logo } })),
   ...[...networkContent.partners.names, ...(homeContent.network.logos ?? [])]
     .flatMap(partner => partner.logo ? [{ id: partner.logo.src as SiteLogo['id'], group: 'partner' as const, name: partner.name ?? '', file: { ...partner.logo } }] : []),
 ]
