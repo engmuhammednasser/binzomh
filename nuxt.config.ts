@@ -41,7 +41,10 @@ export default defineNuxtConfig({
       // lookup: that request always goes to the origin root and ignores
       // app.baseURL, so it 404s under any non-root base path (e.g. a
       // GitHub Pages project site at /reponame/).
-      link: [{ rel: 'icon', type: 'image/x-icon', href: withBase('/favicon.ico') }],
+      link: [
+        { rel: 'icon', type: 'image/x-icon', href: withBase('/favicon.ico') },
+        { rel: 'apple-touch-icon', href: withBase('/apple-touch-icon.png') },
+      ],
     },
   },
 
