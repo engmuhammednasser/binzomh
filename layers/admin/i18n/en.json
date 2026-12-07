@@ -69,7 +69,8 @@
       "continueEditing": "Continue editing",
       "readyTitle": "Your inbox is clear",
       "readyHint": "Record enquiries you receive by phone or email to follow them up here.",
-      "reviewAll": "Review all brand text"
+      "reviewAll": "Review all brand text",
+      "greeting": "Hi,"
     },
     "enquiries": {
       "heading": "Enquiries",
@@ -652,6 +653,7 @@
         "self": "You cannot remove your own account.",
         "generic": "That did not work. Try again."
       }
-    }
+    },
+    "signedInAs": "Signed in as"
   }
 }

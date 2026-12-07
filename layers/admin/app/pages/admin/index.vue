@@ -9,6 +9,7 @@ definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { newCount } = useAdminEnquiries()
+const { name, avatar } = useAdminIdentity()
 
 useHead({ title: () => t('admin.overview.heading') })
 
@@ -22,8 +23,8 @@ const logoCount = computed(() => draft.value?.partners.length ?? 0)
 
 <template>
   <div>
-    <p class="eyebrow">
-      {{ t('admin.overview.eyebrow') }}
+    <p class="greeting">
+      <span>{{ t('admin.overview.greeting') }}</span> <bdi dir="ltr">{{ name }}</bdi> <span aria-hidden="true">{{ avatar }}</span>
     </p>
     <AdminPageHeader
       :heading="t('admin.overview.heading')"
@@ -71,10 +72,10 @@ const logoCount = computed(() => draft.value?.partners.length ?? 0)
 </template>
 
 <style scoped>
-.eyebrow {
+.greeting {
   margin: 0 0 0.5rem;
   color: var(--admin-accent);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-h4);
   font-weight: 600;
 }
 

@@ -407,6 +407,19 @@ test('owners see the sign-in log and can add, rename and remove an admin', async
   await expect(accounts.locator('tbody tr').filter({ hasText: 'browser-editor@example.com' })).toHaveCount(0)
 })
 
+test('the overview greets the admin by name and the top bar shows their name and avatar', async ({ page }) => {
+  await signIn(page)
+  await expect(page.locator('.greeting')).toContainText('Hi, browser')
+  const me = page.locator('.admin__me')
+  await expect(me).toContainText('browser')
+  const avatar = await me.locator('.admin__avatar').textContent()
+  expect(avatar?.trim()).toMatch(/\p{Extended_Pictographic}/u)
+  // Same avatar on every page of the same session.
+  await page.getByRole('link', { name: 'Brands', exact: true }).click()
+  await expect(page.locator('h1')).toHaveText('Brands')
+  await expect(page.locator('.admin__avatar')).toHaveText(avatar!)
+})
+
 test('overview quick action opens the enquiry form and focuses its first field', async ({ page }) => {
   await signIn(page)
   await page.locator('.admin-page-header').getByRole('link', { name: 'Record an enquiry' }).click()
