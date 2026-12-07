@@ -149,7 +149,24 @@
       "name": "Name",
       "role": "Role",
       "unnamed": "Unnamed mark",
-      "editing": "Editing {name}"
+      "editing": "Editing {name}",
+      "orderHint": "The order here is the order of the About page slider. Use the arrows, or pick a position when editing.",
+      "add": "Add team member",
+      "addConfirm": "Add to the team",
+      "addNeeds": "Add a name and a photo first.",
+      "photo": "Photo",
+      "choosePhoto": "Choose a photo",
+      "position": "Position in the slider",
+      "logosHint": "Shown on the Network page, one row per channel, in this order. Use the arrows to reorder within a channel.",
+      "addLogo": "Add logo",
+      "addLogoTo": "Add a logo to {channel}",
+      "addLogoConfirm": "Add logo",
+      "addLogoNeeds": "Choose a logo first.",
+      "editingLogo": "Editing {name}",
+      "logo": "Logo",
+      "chooseLogo": "Choose a logo",
+      "channel": "Channel",
+      "nameOptional": "(optional)"
     },
     "pages": {
       "heading": "Page content",
@@ -346,7 +363,8 @@
       "restoreOriginal": "Restore original",
       "discard": "Discard change",
       "size": "Size",
-      "kind": "Type"
+      "kind": "Type",
+      "photoOf": "Team photo: {name}"
     },
     "live": {
       "unsaved": "You have unsaved changes",
@@ -563,6 +581,18 @@
       "accepted": "Accepted by mail server",
       "retrying": "Retrying",
       "failed": "Failed"
+    },
+    "lists": {
+      "position": "Position {n}",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "moveEarlier": "Move {name} earlier",
+      "moveLater": "Move {name} later",
+      "remove": "Remove",
+      "confirmRemove": "Remove {name}? It leaves the site once you publish.",
+      "upload": "Upload",
+      "uploading": "Uploading…",
+      "noPicture": "None yet"
     }
   }
 }

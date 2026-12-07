@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { aboutContent } from '~~/content/en/about'
-import { networkContent } from '~~/content/en/network'
 import { pendingBrandFields } from '../../../utils/brand-review'
 
 const { draft } = useAdminWorkspace()
@@ -18,8 +16,8 @@ useHead({ title: () => t('admin.overview.heading') })
 const pendingBrands = computed(() => brandProfiles.value
   .map(brand => ({ brand, fields: pendingBrandFields(brand).filter(field => field === 'introduction' || field === 'relationship') }))
   .filter(item => item.fields.length))
-const teamCount = aboutContent.leadership.team?.length ?? 0
-const logoCount = networkContent.partners.names.filter(entry => entry.logo).length
+const teamCount = computed(() => draft.value?.team.length ?? 0)
+const logoCount = computed(() => draft.value?.partners.length ?? 0)
 </script>
 
 <template>

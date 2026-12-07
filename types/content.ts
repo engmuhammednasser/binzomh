@@ -199,7 +199,9 @@ export interface AboutPerson {
   slug: string
   name: string
   role: string
-  photo: `/images/about/${string}`
+  photo: `/images/about/${string}` | `/images/admin/${string}`
+  /** Small round thumbnail; defaults to /images/about/team/thumbs/<slug>.jpeg. */
+  thumb?: string
   width: number
   height: number
 }

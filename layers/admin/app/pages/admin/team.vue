@@ -2,6 +2,8 @@
 definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 
 const { t } = useI18n()
+// Provides the media library for choosing photos and logos.
+useAdminMedia()
 
 useHead({ title: () => t('admin.team.heading') })
 </script>

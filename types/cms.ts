@@ -1,6 +1,7 @@
 import type { BrandProfile } from './brands'
 import type { SocialPlatform } from './content'
 import type { SiteImageFile, SiteImagePage } from './images'
+import type { NetworkChannelId } from './network'
 
 export interface CopyRow { path: string, en: string, ar: string }
 export interface ManagedGalleryImage {
@@ -17,6 +18,23 @@ export interface ManagedLogo {
   width: number
   height: number
 }
+/** A management-team member, in slider order. The photo is an approved portrait or an upload. */
+export interface ManagedPerson {
+  key: string
+  nameEn: string
+  nameAr: string
+  roleEn: string
+  roleAr: string
+  photo: { src: `/images/about/${string}` | `/images/admin/${string}`, width: number, height: number }
+}
+/** A client or partner logo, in display order within its channel row. Names are optional: some marks are unidentified. */
+export interface ManagedPartner {
+  key: string
+  channel: NetworkChannelId
+  nameEn: string
+  nameAr: string
+  logo: ManagedLogo
+}
 export interface Workspace {
   copy: Record<SiteImagePage, CopyRow[]>
   brands: BrandProfile[]
@@ -25,6 +43,8 @@ export interface Workspace {
   galleries: Record<SiteImagePage, ManagedGalleryImage[]>
   /** Keyed by the approved logo path (content/logos.ts), so one change reaches every place it shows. */
   logos: Record<string, ManagedLogo>
+  team: ManagedPerson[]
+  partners: ManagedPartner[]
 }
 /** One upload in the dashboard's media library. */
 export interface MediaItem {

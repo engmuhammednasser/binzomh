@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Workspace } from '../../types/cms'
+import type { ManagedPartner, Workspace } from '../../types/cms'
 import type { SiteImageFile } from '../../types/images'
+import { networkContent } from '../../content/en/network'
 import { seedWorkspace } from './seed'
 import { invalid, record, stringValue } from './http'
 import { SOCIAL_PLATFORMS, validateEmail, validatePhone, validateSocialUrl } from '#shared/utils/contact-validation'
@@ -114,5 +115,51 @@ export function validateWorkspace(input: unknown, db: DatabaseSync, publishing =
     })
   }
   seed.slots = updatedSlots
+
+  // The team and the partner logos are ordered lists the dashboard edits
+  // whole. Pictures are an approved file of the same kind, or an upload.
+  const listKey = (raw: unknown, seen: Set<string>) => {
+    const key = stringValue(raw, 'key', 80)
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(key) || seen.has(key)) invalid('Invalid or duplicate key')
+    seen.add(key)
+    return key
+  }
+  if (!Array.isArray(value.team) || value.team.length > 40) invalid('Reload the dashboard: the team list is missing or too long')
+  const approvedPortraits = seed.team.map(person => person.photo)
+  const teamKeys = new Set<string>()
+  seed.team = (value.team as unknown[]).map((entry) => {
+    const person = record(entry)
+    const key = listKey(person.key, teamKeys)
+    const text = (field: string, label: string, limit: number) => stringValue(person[field] ?? '', label, limit).trim()
+    const nameEn = text('nameEn', 'name', 150)
+    const nameAr = text('nameAr', 'name', 150)
+    const roleEn = text('roleEn', 'role', 200)
+    const roleAr = text('roleAr', 'role', 200)
+    if (!nameEn && !nameAr) invalid('Every team member needs a name')
+    if (publishing && (!nameEn || !nameAr || !roleEn || !roleAr)) invalid(`Complete both languages for ${nameEn || nameAr}`)
+    const source = stringValue(record(person.photo).src, 'photo path', 200)
+    const approved = approvedPortraits.find(photo => photo.src === source)
+    return { key, nameEn, nameAr, roleEn, roleAr, photo: approved ? { ...approved } : upload(source) }
+  })
+
+  if (!Array.isArray(value.partners) || value.partners.length > 150) invalid('Reload the dashboard: the partner list is missing or too long')
+  const channels = new Set<string>(networkContent.channels.map(channel => channel.id))
+  const approvedPartnerLogos = seed.partners.map(partner => partner.logo)
+  const partnerKeys = new Set<string>()
+  seed.partners = (value.partners as unknown[]).map((entry) => {
+    const partner = record(entry)
+    const key = listKey(partner.key, partnerKeys)
+    const channel = String(partner.channel)
+    if (!channels.has(channel)) invalid('Unknown channel')
+    const source = stringValue(record(partner.logo).src, 'logo path', 200)
+    const approved = approvedPartnerLogos.find(logo => logo.src === source)
+    return {
+      key,
+      channel: channel as ManagedPartner['channel'],
+      nameEn: stringValue(partner.nameEn ?? '', 'name', 150).trim(),
+      nameAr: stringValue(partner.nameAr ?? '', 'name', 150).trim(),
+      logo: approved ? { ...approved } : upload(source),
+    }
+  })
   return seed
 }
