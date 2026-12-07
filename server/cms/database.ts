@@ -41,6 +41,9 @@ export function openDatabase(path: string) {
     -- Never a password, and never what was typed for an unknown account.
     CREATE TABLE IF NOT EXISTS logins (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, ok INTEGER NOT NULL CHECK(ok IN (0,1)), email TEXT, ip TEXT NOT NULL, agent TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS logins_at ON logins(at);
+    -- An account locked for one client address after repeated wrong
+    -- passwords from it; other addresses (the real admin) are unaffected.
+    CREATE TABLE IF NOT EXISTS account_locks (email TEXT NOT NULL, ip TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(email, ip));
   `)
   // Accounts created before usernames and roles existed are owners.
   const columns = new Set((db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map(column => column.name))
@@ -48,7 +51,8 @@ export function openDatabase(path: string) {
   if (!columns.has('role')) db.exec(`ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner' CHECK(role IN ('owner','editor'))`)
   if (!columns.has('created')) db.exec('ALTER TABLE users ADD COLUMN created INTEGER NOT NULL DEFAULT 0')
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users(username COLLATE NOCASE)')
-  // An account locked after repeated wrong passwords, until this time (ms).
+  // When an owner last unlocked the account (ms): failures before it no
+  // longer count towards a lock. (Locks themselves live in account_locks.)
   if (!columns.has('locked_until')) db.exec('ALTER TABLE users ADD COLUMN locked_until INTEGER NOT NULL DEFAULT 0')
   // Why a sign-in failed: 'password', 'ip-limit' (too many tries from one
   // address) or 'locked' (the account is locked). Empty for successes.

@@ -356,6 +356,8 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       assert.equal((await request('/api/admin/users')).status, 403)
       assert.equal((await users({ action: 'remove', email: 'owner@example.com' })).status, 403)
       assert.equal((await request('/api/admin/workspace')).status, 200, 'editors still manage content')
+      assert.equal((await request('/api/admin/enquiry-recipients', 'POST', { action: 'add', email: 'leak@example.test' })).status, 403, 'only owners route enquiries')
+      assert.equal((await request('/api/admin/enquiry-settings', 'POST', { notifyEnabled: false })).status, 403, 'only owners change notifications')
       const editorCookie = cookie
       cookie = ownerCookie
       csrf = ownerCsrf
@@ -371,11 +373,12 @@ test('authenticated dashboard: authorization, drafts, publication, media, persis
       assert.equal(view.logins[0].email, null)
       assert.ok(!JSON.stringify(view).includes('typed-secret'))
 
-      // Five wrong passwords lock the account, even for the right password,
-      // until an owner unlocks it; every attempt is in the log with its reason.
+      // Five wrong passwords from one address lock the account there, even for
+      // the right password (answered like a wrong one), until an owner
+      // unlocks it; every attempt is in the log with its reason.
       const editorLogin = pw => request('/api/admin/login', 'POST', { email: 'editor1', password: pw }, { headers: { cookie: '' } })
       for (let i = 0; i < 5; i++) assert.equal((await editorLogin('wrong-' + i)).status, 401)
-      assert.equal((await editorLogin(editorPassword)).status, 429, 'locked account refuses the right password')
+      assert.equal((await editorLogin(editorPassword)).status, 401, 'locked account refuses the right password, without revealing the lock')
       view = await (await request('/api/admin/users')).json()
       const editor = view.users.find(user => user.email === 'editor@example.com')
       assert.ok(editor.lockedUntil, 'the account shows as locked')
@@ -443,12 +446,12 @@ test('login throttle keys on the proxy-appended client address only when a proxy
   db.prepare('INSERT INTO users(email,password) VALUES(?,?)').run('owner@example.com', await hashPassword(password))
   db.close()
   const server = await startServer(undefined, { NUXT_ADMIN_ENABLED: 'true', NUXT_ADMIN_DB_PATH: path, NUXT_ADMIN_SECURE_COOKIES: 'false', NUXT_ADMIN_TRUST_PROXY: 'true' })
-  // Wrong guesses name an unknown account: the per-account lock (tested
-  // above) would otherwise also stop the owner, whatever their address.
+  // Wrong guesses name the owner: the account lock is per address, so a
+  // stranger cannot lock the real owner out.
   const login = (forwardedFor, secret) => fetch(`${server.base}/api/admin/login`, {
     method: 'POST',
     headers: { 'origin': server.base, 'content-type': 'application/json', 'x-forwarded-for': forwardedFor },
-    body: JSON.stringify({ email: secret ? 'owner@example.com' : 'guess@example.com', password: secret ?? 'wrong' }),
+    body: JSON.stringify({ email: 'owner@example.com', password: secret ?? 'wrong' }),
   })
   try {
     // An attacker rotates a forged left-hand entry; the proxy-appended last entry stays theirs.

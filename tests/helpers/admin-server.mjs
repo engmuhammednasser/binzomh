@@ -20,6 +20,7 @@ db.close()
 writeFileSync('.data/admin-browser-credentials.json', JSON.stringify({ email: 'browser@example.com', password }), { mode: 0o600 })
 process.env.NUXT_ADMIN_DB_PATH = path
 process.env.NUXT_ADMIN_ENABLED = 'true'
+process.env.NUXT_ADMIN_ORIGIN ??= `http://127.0.0.1:${process.env.NITRO_PORT}`
 process.env.NUXT_ADMIN_SECURE_COOKIES = 'false'
 // The real same-origin endpoint, so the public form is tested end to end.
 process.env.NUXT_PUBLIC_CONTACT_FORM_ENDPOINT = '/api/contact'
