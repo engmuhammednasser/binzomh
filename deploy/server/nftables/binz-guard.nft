@@ -34,8 +34,9 @@ table inet binz_guard {
         tcp dport 53 accept
         udp dport 53 accept
 
-        # Mail services - temporary
-        tcp dport { 25, 110, 143, 465, 587, 993, 995, 2096, 4190 } accept
+        # Mail services - temporary. Plaintext POP3/IMAP (110/143) closed
+        # 2026-12-07: only webmail (local, secured) used them; use 993/995.
+        tcp dport { 25, 465, 587, 993, 995, 2096, 4190 } accept
 
         counter drop
     }
