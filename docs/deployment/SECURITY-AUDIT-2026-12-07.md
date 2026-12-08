@@ -40,7 +40,19 @@ the page is read-only for editors), L1 (locked answers like a wrong password,
 with the same scrypt work), L2 (60 sign-ins a minute site-wide), L3 (media
 row checked first), L4 (`ip-limit` logged once per address per window), I2
 (server refuses to start in production without `NUXT_ADMIN_ORIGIN`).
-Open, need server work or owner decisions: H1, H2, H3, M3, M4, L5, I1.
+Applied on the server (2026-12-07): H3 (kernel 5.14.0-741.29.1, rebooted);
+H2 in part (nftables per-address limits on 80/443: at most 100 open and 30
+new connections a second, IPv6 per /64; file `deploy/server/nftables/binz-guard.nft`);
+L5 (`X-Powered-By` removed, `Timeout 60` for the site). M3 is mostly
+covered already: `binz_guard` drops 21, 2077–2082, 2086, 2095, 3306, 8080
+and 8443; plaintext POP3/IMAP (110/143) closed the same day (only local
+webmail logged in, over a secured connection). HSTS now has includeSubDomains
+(only the apex and www resolve publicly, both on valid HTTPS).
+Done 2026-12-08: H1 (Cloudflare active, see CLOUDFLARE-SETUP.md).
+Open: H2 page caching (rendering is ~20 ms a
+page; an in-app cache risks serving draft previews and is bypassed by query
+strings, so cache at the edge with Cloudflare instead),
+M4 (off-server copy to confirm), I1 (security.txt contact).
 
 ## Verified as good
 

@@ -1,0 +1,62 @@
+# /etc/nftables/binz-guard.nft (included from /etc/sysconfig/nftables.conf)
+# Apply live without a gap: nft -f <(printf 'flush table inet binz_guard\ninclude "/etc/nftables/binz-guard.nft"\n')
+table inet binz_guard {
+    # Per-client web limits (IPv6 counted per /64). Generous for real
+    # visitors and shared office addresses; they stop one address from
+    # flooding Apache with connections.
+    # Cloudflare edge ranges (https://www.cloudflare.com/ips/, same list as
+    # /etc/apache2/conf.d/includes/cloudflare.conf). Behind Cloudflare every
+    # visitor arrives from these, so they skip the per-address limits below
+    # (Cloudflare applies its own; Apache restores the real client address).
+    set cloudflare4 { type ipv4_addr; flags interval; elements = { 173.245.48.0/20, 103.21.244.0/22, 103.22.200.0/22, 103.31.4.0/22, 141.101.64.0/18, 108.162.192.0/18, 190.93.240.0/20, 188.114.96.0/20, 197.234.240.0/22, 198.41.128.0/17, 162.158.0.0/15, 104.16.0.0/13, 104.24.0.0/14, 172.64.0.0/13, 131.0.72.0/22 } }
+    set cloudflare6 { type ipv6_addr; flags interval; elements = { 2400:cb00::/32, 2606:4700::/32, 2803:f800::/32, 2405:b500::/32, 2405:8100::/32, 2a06:98c0::/29, 2c0f:f248::/32 } }
+    set web_conn4 { type ipv4_addr; flags dynamic; size 65535; }
+    set web_conn6 { type ipv6_addr; flags dynamic; size 65535; }
+    set web_rate4 { type ipv4_addr; flags dynamic, timeout; timeout 2m; size 65535; }
+    set web_rate6 { type ipv6_addr; flags dynamic, timeout; timeout 2m; size 65535; }
+
+    chain inbound {
+        type filter hook input priority 10; policy drop;
+
+        iifname "lo" accept
+
+        ct state invalid drop
+        ct state established,related accept
+
+        ip protocol icmp accept
+        meta l4proto ipv6-icmp accept
+
+        tcp dport { 80, 443 } ip saddr @cloudflare4 accept
+        tcp dport { 80, 443 } ip6 saddr @cloudflare6 accept
+
+        # At most 100 open connections per client address...
+        tcp dport { 80, 443 } ct state new add @web_conn4 { ip saddr ct count over 100 } counter reject with tcp reset
+        tcp dport { 80, 443 } ct state new add @web_conn6 { ip6 saddr and ffff:ffff:ffff:ffff:: ct count over 100 } counter reject with tcp reset
+        # ...and at most 30 new connections a second (bursts of 90).
+        tcp dport { 80, 443 } ct state new update @web_rate4 { ip saddr limit rate over 30/second burst 90 packets } counter drop
+        tcp dport { 80, 443 } ct state new update @web_rate6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate over 30/second burst 90 packets } counter drop
+
+        # SSH, HTTP, HTTPS, cPanel, WHM, Nydus
+        tcp dport { 22, 80, 443, 2083, 2087, 2224 } accept
+
+        # DNS - temporary
+        tcp dport 53 accept
+        udp dport 53 accept
+
+        # Mail services - temporary. Plaintext POP3/IMAP (110/143) closed
+        # 2026-12-07: only webmail (local, secured) used them; use 993/995.
+        tcp dport { 25, 465, 587, 993, 995, 2096, 4190 } accept
+
+        counter drop
+    }
+
+    # Binzomah corporate site: only Apache (nobody, uid 65534) and root may
+    # open the Nitro backend on loopback. Other local accounts (e.g. future
+    # WooCommerce PHP-FPM users) are refused so they cannot bypass ModSecurity
+    # or forge X-Forwarded-For. 3101 is the deploy-time candidate port.
+    chain app_backend {
+        type filter hook output priority 10; policy accept;
+        oifname "lo" tcp dport { 3100, 3101 } meta skuid { 0, 65534 } accept
+        oifname "lo" tcp dport { 3100, 3101 } counter reject with tcp reset
+    }
+}
