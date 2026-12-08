@@ -117,3 +117,8 @@ Verified as good (2026-12-08):
   key is kept offline by the owner.
 - M4 is in progress: the storage is Cloudflare R2, waiting for the owner to
   activate R2 on the account.
+
+Fixed 2026-12-08: R1 (contact form: at most 500 enquiries a day site-wide),
+R2 (`allowHit` drops expired `attempts` rows), R4 (`X11Forwarding no` via
+`/etc/ssh/sshd_config.d/01-binzomah-hardening.conf`, copy in
+`deploy/server/ssh/`). R3 is scheduled.

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { openDatabase } from '../../server/cms/database.ts'
-import { hashPassword } from '../../server/cms/password.ts'
+import { hashPassword, tokenHash } from '../../server/cms/password.ts'
 import { startServer } from '../helpers/server.mjs'
 
 const valid = (overrides = {}) => ({
@@ -163,6 +163,17 @@ test('public contact endpoint: validation, abuse controls, storage and dashboard
       assert.ok(Number(limited.headers.get('retry-after')) > 0)
       assert.equal((await post(valid({ email: 'burst6@example.test' }), { ip: `10.0.0.1, ${ip}` })).status, 429, 'forged left-hand XFF is ignored')
       assert.equal((await post(valid({ email: 'other@example.test' }), { ip: '203.0.113.10' })).status, 200)
+    })
+    await t.test('site-wide daily cap: 500 enquiries a day, whatever the client; expired windows are pruned', async () => {
+      const key = tokenHash('contact:site-day')
+      sql((c) => {
+        c.prepare('INSERT INTO attempts VALUES(?, 500, ?) ON CONFLICT(key) DO UPDATE SET count=500, until=excluded.until').run(key, Date.now() + 3600000)
+        c.prepare('INSERT INTO attempts VALUES(?, 1, 1)').run('stale-' + randomUUID())
+      })
+      assert.equal((await post(valid({ email: 'daily@example.test' }))).status, 429)
+      assert.equal(sql(c => c.prepare('SELECT count(*) AS n FROM attempts WHERE until<=?').get(Date.now()).n), 0, 'expired rows removed')
+      sql(c => c.prepare('DELETE FROM attempts WHERE key=?').run(key))
+      assert.equal((await post(valid({ email: 'daily2@example.test' }))).status, 200)
     })
     await t.test('submitted enquiries are private: no public read route; the dashboard lists and updates them', async () => {
       assert.ok([404, 405].includes((await fetch(`${server.base}/api/contact`)).status))
