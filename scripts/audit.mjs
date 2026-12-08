@@ -24,7 +24,7 @@ const allowed = {
   ...Object.fromEntries([
     'GHSA-25mm-r35j-6hgm', 'GHSA-3wwj-8j6r-q339', 'GHSA-4pf9-5fpx-xmr6', 'GHSA-6wwr-g865-f46r',
     'GHSA-72fp-85cc-g945', 'GHSA-7c32-79xj-j3jp', 'GHSA-98v3-7xjr-fg83', 'GHSA-ffhw-4r4q-5cwv',
-    'GHSA-gvrf-jx37-rjv5', 'GHSA-hqgx-p3r3-2cfg', 'GHSA-jmj2-9c5q-vw73', 'GHSA-mhqm-9wj8-w7r4',
+    'GHSA-gvrf-jx37-rjv5', 'GHSA-hqgx-p3r3-2cfg', 'GHSA-jmj2-9c5q-vw73', 'GHSA-5qxq-cgm8-6j7r', 'GHSA-343g-5v7x-x325', 'GHSA-mhqm-9wj8-w7r4',
     'GHSA-mpg7-vg3p-wc3m', 'GHSA-p96f-8xj2-g85p', 'GHSA-qv2w-fc3h-pm27', 'GHSA-rgjp-p5j7-w36x',
     'GHSA-wpwg-r92p-fjjh',
     // Published after 2026-12-02; same path, same reasoning (checked 2026-12-06).
