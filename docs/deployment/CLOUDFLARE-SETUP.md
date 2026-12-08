@@ -48,3 +48,16 @@ without changing how the site, dashboard or email work.
 
 Rollback: switch the records to DNS only (grey) or restore the GoDaddy
 nameservers. The server needs no change either way.
+
+## Status (2026-12-08)
+
+Active. Nameservers `ian.ns.cloudflare.com`, `irena.ns.cloudflare.com`.
+Records copied from GoDaddy, including the three the scan missed
+(`server01` A, its SPF and DKIM, all DNS only); `_domainconnect` DNS only.
+SSL Full (strict), Always Use HTTPS, minimum TLS 1.2. Rate-limiting rule:
+POST to `/api/admin/login` or `/api/contact`, 5 per 10 s per address → block
+10 s. Verified: pages, redirects and sign-in work; Apache and the app log the
+real visitor address.
+
+Still to do: edge caching of HTML; accept 80/443 only from Cloudflare after a
+few stable days (`server01` stays DNS only for mail, so its address is public).

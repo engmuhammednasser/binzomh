@@ -48,7 +48,8 @@ covered already: `binz_guard` drops 21, 2077–2082, 2086, 2095, 3306, 8080
 and 8443; plaintext POP3/IMAP (110/143) closed the same day (only local
 webmail logged in, over a secured connection). HSTS now has includeSubDomains
 (only the apex and www resolve publicly, both on valid HTTPS).
-Open: H1 (Cloudflare, DNS decision), H2 page caching (rendering is ~20 ms a
+Done 2026-12-08: H1 (Cloudflare active, see CLOUDFLARE-SETUP.md).
+Open: H2 page caching (rendering is ~20 ms a
 page; an in-app cache risks serving draft previews and is bypassed by query
 strings, so cache at the edge with Cloudflare instead),
 M4 (off-server copy to confirm), I1 (security.txt contact).
