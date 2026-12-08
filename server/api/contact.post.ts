@@ -14,7 +14,7 @@ import type { Enquiry } from '../../types/cms'
  * never loses an enquiry. Replies { ok: true }, the contract the form expects.
  *
  * Layers: exact Origin (same-site form only) → per-client, per-day and
- * site-wide rate limits → 16 KiB JSON → honeypot → strict validation →
+ * site-wide (hourly and daily) rate limits → 16 KiB JSON → honeypot → strict validation →
  * duplicate suppression. Only fields listed here are stored.
  */
 const MINUTE = 60 * 1000
@@ -22,6 +22,9 @@ const LIMITS = {
   clientBurst: { limit: 5, window: 10 * MINUTE },
   clientDaily: { limit: 20, window: 24 * 60 * MINUTE },
   site: { limit: 300, window: 60 * MINUTE },
+  // Total per day across all clients: bounds database and backup growth
+  // under a distributed flood (normal traffic is a handful a day).
+  siteDaily: { limit: 500, window: 24 * 60 * MINUTE },
 }
 const LENGTHS = { name: 150, email: 254, company: 200, mobile: 32, message: 5000 }
 
@@ -54,6 +57,7 @@ export default defineEventHandler(async (event) => {
   const limited = !allowHit(db, `contact:client:${client}`, LIMITS.clientBurst.limit, LIMITS.clientBurst.window, now)
     || !allowHit(db, `contact:client-day:${client}`, LIMITS.clientDaily.limit, LIMITS.clientDaily.window, now)
     || !allowHit(db, 'contact:site', LIMITS.site.limit, LIMITS.site.window, now)
+    || !allowHit(db, 'contact:site-day', LIMITS.siteDaily.limit, LIMITS.siteDaily.window, now)
   if (limited) {
     setHeader(event, 'Retry-After', 600)
     throw createError({ statusCode: 429, statusMessage: 'Too many enquiries. Please try again later.' })

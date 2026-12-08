@@ -9,6 +9,9 @@ import { tokenHash } from './password'
  */
 export function allowHit(db: DatabaseSync, key: string, limit: number, windowMs: number, now = Date.now()): boolean {
   const hashed = tokenHash(key)
+  // Expired windows are dropped here too, so the table stays small even when
+  // nobody signs in (sign-in prunes it as well).
+  db.prepare('DELETE FROM attempts WHERE until<=?').run(now)
   const row = db.prepare('SELECT count, until FROM attempts WHERE key=?').get(hashed) as { count: number, until: number } | undefined
   if (!row || row.until <= now) {
     db.prepare('INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=1, until=excluded.until').run(hashed, now + windowMs)

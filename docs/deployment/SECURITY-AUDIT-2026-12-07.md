@@ -84,3 +84,41 @@ The enquiry mailer script (`enquiry-notify.mjs`) for header injection (its
 input is already stripped of control characters), cPanel/WHM account
 security, mail server configuration, and an actual load test (should be run
 against a staging copy, never production).
+
+## Re-audit — 2026-12-08
+
+Repeated from scratch after the fixes and Cloudflare: independent code review
+(server, admin layer, deploy scripts, sudoers), the live site through
+Cloudflare, and the server read-only. No critical, high or medium findings.
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| R1 | Low | `enquiries` has no total cap: within per-client limits a distributed sender could add up to ~7,200 rows a day (16 KiB each) | Cap new enquiries per day site-wide (429 above it); prune spam/archived |
+| R2 | Low | `attempts` rows are pruned only on sign-in, so contact-form keys accumulate | Delete expired rows inside `allowHit` |
+| R3 | Low | The origin (92.205.109.37) still answers 80/443 directly, bypassing Cloudflare | Accept 80/443 only from Cloudflare's ranges (planned 2026-12-10/11) |
+| R4 | Info | `X11Forwarding yes` in sshd | Turn off |
+| R5 | Info | Sessions trust the session row alone; safe today because removing a user deletes their sessions | Keep that rule for any future role or account change |
+
+Verified as good (2026-12-08):
+- Live: HSTS with includeSubDomains, CSP, `X-Frame-Options`, nosniff and
+  Referrer-Policy. No `X-Powered-By`. TLS 1.0/1.1 refused. Hidden files
+  answer 403. Dashboard APIs and `?preview=1` answer 401 without a session.
+  Sign-in with a foreign Origin or none gets 403. No CORS. TRACE refused.
+- Cloudflare: public pages HIT; `/admin`, `/api` and previews DYNAMIC; no
+  Set-Cookie and no draft banner on cached pages.
+- Server: kernel current, no security updates pending, no reboot needed, no
+  failed units. `binz_guard` limits active. SSH key-only, root login off.
+  ModSecurity on. App unit sandboxed. Secrets file 640 root:binzomah, data
+  700/600. Certificate valid until 2027-02-28.
+- Backups: daily at 02:30 with sha256, plus pre-deploy and pre-reboot copies.
+  The off-site script self-test passes (encrypt → decrypt gives an identical
+  copy). Its public key is installed at `/etc/binzomah/offsite-recipient.asc`
+  (fingerprint `7EA1A59B 42043518 03194C7D A5FF8CC8 FEF2D568`); the private
+  key is kept offline by the owner.
+- M4 is in progress: the storage is Cloudflare R2, waiting for the owner to
+  activate R2 on the account.
+
+Fixed 2026-12-08: R1 (contact form: at most 500 enquiries a day site-wide),
+R2 (`allowHit` drops expired `attempts` rows), R4 (`X11Forwarding no` via
+`/etc/ssh/sshd_config.d/01-binzomah-hardening.conf`, copy in
+`deploy/server/ssh/`). R3 is scheduled.
