@@ -59,5 +59,11 @@ POST to `/api/admin/login` or `/api/contact`, 5 per 10 s per address → block
 10 s. Verified: pages, redirects and sign-in work; Apache and the app log the
 real visitor address.
 
-Still to do: edge caching of HTML; accept 80/443 only from Cloudflare after a
+Cache rule "Public pages 1 minute": `/en`, `/ar` and pages under them, no query
+string, not `/admin` → edge TTL 1 minute (origin headers ignored), browser
+TTL bypass. `?preview=1`, `/admin` and `/api` stay DYNAMIC; Cloudflare drops
+the locale cookie on cached pages (the root redirect then uses
+Accept-Language). Published changes show within a minute.
+
+Still to do: accept 80/443 only from Cloudflare after a
 few stable days (`server01` stays DNS only for mail, so its address is public).
