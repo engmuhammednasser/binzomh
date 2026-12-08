@@ -52,7 +52,7 @@ Done 2026-12-08: H1 (Cloudflare active, see CLOUDFLARE-SETUP.md).
 Open: H2 page caching (rendering is ~20 ms a
 page; an in-app cache risks serving draft previews and is bypassed by query
 strings, so cache at the edge with Cloudflare instead),
-M4 (off-server copy to confirm), I1 (security.txt contact).
+M4 (off-server copy to confirm). I1 done 2026-12-08: security.txt served from public_html/.well-known (copy in deploy/server/well-known/; renew before Expires 2027-12-08).
 
 ## Verified as good
 

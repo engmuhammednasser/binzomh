@@ -1,0 +1,4 @@
+Contact: mailto:webdeveloper@binzomah.net
+Expires: 2027-12-08T00:00:00.000Z
+Preferred-Languages: en, ar
+Canonical: https://binzomahcosmetics.com/.well-known/security.txt
